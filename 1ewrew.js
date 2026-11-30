@@ -3449,12 +3449,12 @@ var yorenov = {
         var css = "";
         // Свои @font-face НЕ объявляем: движковый бандл уже объявил и загрузил
         // все GothamPro — дубли ломали загрузку (текст падал в пиксельный fallback).
-        css += "#sl-menu{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.45);font-family:'GothamPro Regular',Arial,sans-serif;pointer-events:auto}";
+        css += "#sl-menu{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;display:none;align-items:center;justify-content:center;font-family:'GothamPro Regular',Arial,sans-serif;pointer-events:none}";
         css += "#sl-menu.sl-open{display:flex}";
         css += "#sl-menu *{box-sizing:border-box;user-select:none}";
         css += "#sl-menu-panel{cursor:none;pointer-events:auto;width:67vh;height:40vh;background:rgba(10,10,10,.94);border:1px solid #333;border-radius:.8vh;display:flex;flex-direction:row;overflow:hidden;box-shadow:0 1.1vh 4vh rgba(0,0,0,.55)}";
         css += "#sl-menu-side{width:13.5vh;display:flex;flex-direction:column;border-right:1px solid #2a2a2a;background:rgba(255,255,255,.02)}";
-        css += "#sl-brand{padding:1.1vh 1vh .8vh}";
+        css += "#sl-brand{padding:1.1vh 1vh .8vh;cursor:none}";
         css += "#sl-brand-name{font-family:'GothamPro Black',Arial,sans-serif;font-size:1.35vh;font-weight:900;color:#fff;letter-spacing:.04em;line-height:1.1}";
         css += "#sl-brand-sub{font-family:'GothamPro Regular',Arial,sans-serif;font-size:.95vh;color:#8a8a8a;margin-top:.2vh}";
         css += "#sl-menu-tabs{flex:1;display:flex;flex-direction:column;gap:.3vh;padding:.8vh .8vh}";
@@ -3519,6 +3519,33 @@ var yorenov = {
         document.head.appendChild(st);
     }
 
+    // Перетаскивание панели мышкой (за шапку/подвал).
+    function makeDraggable(handle, panel) {
+        if (!handle) return;
+        handle.addEventListener("mousedown", function (e) {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            var r = panel.getBoundingClientRect();
+            panel.style.position = "fixed";
+            panel.style.margin = "0";
+            panel.style.left = r.left + "px";
+            panel.style.top = r.top + "px";
+            var sx = e.clientX;
+            var sy = e.clientY;
+            function mm(ev) {
+                panel.style.left = (r.left + ev.clientX - sx) + "px";
+                panel.style.top = (r.top + ev.clientY - sy) + "px";
+            }
+            function mu() {
+                document.removeEventListener("mousemove", mm);
+                document.removeEventListener("mouseup", mu);
+            }
+            document.addEventListener("mousemove", mm);
+            document.addEventListener("mouseup", mu);
+        });
+    }
+
     function buildDom() {
         var root = document.createElement("div");
         root.id = "sl-menu";
@@ -3548,7 +3575,7 @@ var yorenov = {
         });
         var foot = document.createElement("div");
         foot.id = "sl-side-foot";
-        foot.textContent = "RShift - закрыть";
+        foot.textContent = "Тащи за лого, RShift - закрыть";
         var main = document.createElement("div");
         main.id = "sl-menu-main";
         var body = document.createElement("div");
@@ -3560,9 +3587,8 @@ var yorenov = {
         panel.appendChild(side);
         panel.appendChild(main);
         root.appendChild(panel);
-        root.addEventListener("mousedown", function (e) {
-            if (e.target === root) closeMenu();
-        });
+        makeDraggable(brand, panel);
+        makeDraggable(foot, panel);
         document.body.appendChild(root);
         el.root = root;
         el.tabs = tabs;

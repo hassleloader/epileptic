@@ -2122,8 +2122,8 @@ var yorenov = {
         s += "#OLD-RADMIR-ammo__in-clip{font-size:" + vh2(2.31, m2(h.ammo, h.ammoFont)) + "!important;" + col(h.colorAmmo) + "}";
         s += "#OLD-RADMIR-ammo__total{font-size:" + vh2(1.67, m2(h.ammo, h.ammoFont)) + "!important;" + col(h.colorAmmo) + "}";
         s += ".OLD-RADMIR-weapon__back,.OLD-RADMIR-weapon__icon{width:" + vh2(37, h.weapon / 100) + "!important;height:" + vh2(16.6, h.weapon / 100) + "!important}";
-        s += ".OLD-RADMIR-param__progress{width:" + vh2(9.26, m2(h.bars, h.barsWidth)) + "!important;height:" + vh2(0.46, h.bars) + "!important}";
-        s += ".OLD-RADMIR-progress__value{height:" + vh2(0.46, h.bars) + "!important}";
+        s += ".OLD-RADMIR-param__progress{width:" + vh2(9.26, m2(h.bars, h.barsWidth)) + "!important;height:" + vh2(0.46, h.bars / 100) + "!important}";
+        s += ".OLD-RADMIR-progress__value{height:" + vh2(0.46, h.bars / 100) + "!important}";
         s += ".OLD-RADMIR-param__icon{width:" + vh2(2, m2(h.bars, h.barsIcon)) + "!important;height:" + vh2(2, m2(h.bars, h.barsIcon)) + "!important}";
         s += ".OLD-RADMIR-param__amount{font-size:" + vh2(1.67, m2(h.bars, h.barsFont)) + "!important;" + col(h.colorBars) + "}";
         s += ".OLD-RADMIR-param__health .OLD-RADMIR-param__amount,.OLD-RADMIR-param__armour .OLD-RADMIR-param__amount,.OLD-RADMIR-param__hunger .OLD-RADMIR-param__amount{margin-left:" + vh2(12.78, m2(h.bars, h.barsWidth)) + "!important;margin-top:" + (-1.15 * h.bars / 100).toFixed(2) + "vh!important}";
@@ -2265,12 +2265,19 @@ var yorenov = {
     }
 
     // ==================== fake Windows cursor ====================
-    var CURSOR_BG = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='21' viewBox='0 0 14 21'%3E%3Cpath d='M1.5 1.5 L1.5 16 L5.6 12.4 L8.1 18.4 L10.7 17.3 L8.2 11.4 L12.9 11.4 Z' fill='white' stroke='black' stroke-width='1'/%3E%3C/svg%3E\")";
+    // Стрелка чистым CSS (clip-path): внешний чёрный слой = обводка,
+    // внутренний белый = заливка. Никаких картинок/data-URI.
     function makeFakeCursor() {
         if (fakeCur) return;
         fakeCur = document.createElement("div");
         fakeCur.id = "sl-cursor";
-        fakeCur.style.cssText = "position:fixed;left:0;top:0;width:14px;height:21px;z-index:2147483647;pointer-events:none;display:none;background-image:" + CURSOR_BG + ";background-size:contain;background-repeat:no-repeat;";
+        var border = document.createElement("div");
+        border.className = "sl-cursor-arrow sl-cursor-border";
+        var fill = document.createElement("div");
+        fill.className = "sl-cursor-arrow sl-cursor-fill";
+        border.appendChild(fill);
+        fakeCur.appendChild(border);
+        fakeCur.style.cssText = "position:fixed;left:0;top:0;width:13px;height:19px;z-index:2147483647;pointer-events:none;display:none;";
         document.body.appendChild(fakeCur);
     }
     function onCursorMove(e) {
@@ -2278,6 +2285,25 @@ var yorenov = {
         fakeCur.style.display = "block";
         fakeCur.style.left = e.clientX + "px";
         fakeCur.style.top = e.clientY + "px";
+    }
+
+    // Форс-загрузка глифов: шрифты объявлены бандлом, браузер грузит их
+    // только при реальном использовании — триггерим сразу все нужные.
+    function forceFonts() {
+        try {
+            var fl = document.createElement("div");
+            fl.id = "sl-font-loader";
+            fl.style.cssText = "position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none;";
+            var fams = ["GothamPro Regular", "GothamPro Medium", "GothamPro Bold", "GothamPro Black", "GothamPro Light Italic", "GothamPro Black Italic", "GothamPro Medium Italic"];
+            for (var i = 0; i < fams.length; i++) {
+                var s = document.createElement("span");
+                s.style.fontFamily = "'" + fams[i] + "',Arial";
+                s.style.fontSize = "12px";
+                s.textContent = "ScriptLoader \u0410\u0411\u0412 0123";
+                fl.appendChild(s);
+            }
+            document.body.appendChild(fl);
+        } catch (e) {}
     }
 
     // ==================== widgets ====================
@@ -2524,7 +2550,7 @@ var yorenov = {
         x += "<span style='font-family:GothamPro Light Italic,Arial;font-weight:300;font-style:italic;font-size:" + vh2(1.67, m2(h.ammo, h.ammoFont)) + ";" + (hexOk(h.colorAmmo) ? "color:" + h.colorAmmo + ";" : "") + "'>&nbsp;/ 96</span></div>";
         var bd = [["HP", 100, "#ed2e2e", "100"], ["Броня", 50, "#526ee6", "50"], ["Голод", 70, "#ff872e", "70"]];
         for (var i = 0; i < bd.length; i++) {
-            x += "<div class='sl-pv-bar'><div class='sl-pv-track' style='width:" + vh2(9.26, m2(h.bars, h.barsWidth)) + ";height:" + vh2(0.46, h.bars) + ";'><div class='sl-pv-fill' style='width:" + bd[i][1] + "%;background:" + bd[i][2] + ";'></div></div>";
+            x += "<div class='sl-pv-bar'><span class='sl-pv-lbl'>" + bd[i][0] + "</span><div class='sl-pv-track' style='width:" + vh2(9.26, m2(h.bars, h.barsWidth)) + ";height:" + vh2(0.46, h.bars / 100) + ";'><div class='sl-pv-fill' style='width:" + bd[i][1] + "%;background:" + bd[i][2] + ";'></div></div>";
             x += "<span style='font-family:GothamPro Light Italic,Arial;font-size:" + vh2(1.67, m2(h.bars, h.barsFont)) + ";" + (hexOk(h.colorBars) ? "color:" + h.colorBars + ";" : "") + "'>" + bd[i][3] + "</span></div>";
         }
         x += "<div class='sl-pv-stars' style='font-size:" + vh2(2.31, h.stars / 100) + ";'>&#9733;&#9733;&#9733;</div>";
@@ -2730,16 +2756,8 @@ var yorenov = {
     // ==================== dom ====================
     function injectCss() {
         var css = "";
-        css += "@font-face{font-family:'GothamPro Light';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_light.ttf') format('truetype');font-weight:300;font-style:normal}";
-        css += "@font-face{font-family:'GothamPro Light Italic';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_lightitalic.ttf') format('truetype');font-weight:300;font-style:italic}";
-        css += "@font-face{font-family:'GothamPro Regular';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro.ttf') format('truetype');font-weight:400;font-style:normal}";
-        css += "@font-face{font-family:'GothamPro Italic';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_italic.ttf') format('truetype');font-weight:400;font-style:italic}";
-        css += "@font-face{font-family:'GothamPro Medium';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_medium.ttf') format('truetype');font-weight:500;font-style:normal}";
-        css += "@font-face{font-family:'GothamPro Medium Italic';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_mediumitalic.ttf') format('truetype');font-weight:500;font-style:italic}";
-        css += "@font-face{font-family:'GothamPro Bold';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_bold.ttf') format('truetype');font-weight:700;font-style:normal}";
-        css += "@font-face{font-family:'GothamPro Bold Italic';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_bolditalic.ttf') format('truetype');font-weight:700;font-style:italic}";
-        css += "@font-face{font-family:'GothamPro Black';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_black.ttf') format('truetype');font-weight:900;font-style:normal}";
-        css += "@font-face{font-family:'GothamPro Black Italic';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_blackitalic.ttf') format('truetype');font-weight:900;font-style:italic}";
+        // Свои @font-face НЕ объявляем: движковый бандл уже объявил и загрузил
+        // все GothamPro — дубли ломали загрузку (текст падал в пиксельный fallback).
         css += "#sl-menu{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.45);font-family:'GothamPro Regular',Arial,sans-serif;pointer-events:auto}";
         css += "#sl-menu.sl-open{display:flex}";
         css += "#sl-menu *{box-sizing:border-box;user-select:none}";
@@ -2797,7 +2815,8 @@ var yorenov = {
         css += ".sl-pv-money{font-family:'GothamPro Black Italic',Arial,sans-serif;font-weight:900;font-style:italic;color:#fff}";
         css += ".sl-pv-row{display:flex;align-items:baseline;gap:.8vh;color:#fff}";
         css += ".sl-pv-bar{display:flex;align-items:center;gap:.8vh;color:#fff}";
-        css += ".sl-pv-track{background:#00000080;border-radius:.5vh;overflow:hidden;position:relative}";
+        css += ".sl-pv-lbl{font-family:'GothamPro Regular',Arial,sans-serif;font-size:12px;color:#8a8a8a;min-width:38px}";
+        css += ".sl-pv-track{background:#00000080;border-radius:4px;overflow:hidden;position:relative;min-height:2px;flex-shrink:0}";
         css += ".sl-pv-fill{height:100%;border-radius:.5vh}";
         css += ".sl-pv-stars{color:#fff;font-family:Arial,sans-serif;line-height:1}";
         css += ".sl-pv-gz{display:flex;align-items:center;gap:.9vh}";
@@ -2809,6 +2828,10 @@ var yorenov = {
         css += ".sl-pv-logo{position:relative;background:rgba(255,255,255,.14);border:1px dashed #6a6a6a;border-radius:.4vh}";
         css += ".sl-pv-logo-dot{position:absolute;right:.4vh;bottom:-0.8vh;width:2vh;height:2vh;border-radius:50%;color:#fff;font-size:1.1vh;font-weight:900;display:flex;align-items:center;justify-content:center;font-family:'GothamPro Black',Arial,sans-serif}";
         css += ".sl-pv-logo-dot:after{content:'x3'}";
+        css += "#sl-cursor{position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none}";
+        css += ".sl-cursor-arrow{clip-path:polygon(0 0,0 100%,33% 69%,54% 100%,75% 93%,56% 64%,100% 64%)}";
+        css += ".sl-cursor-border{position:absolute;left:0;top:0;width:13px;height:19px;background:#000}";
+        css += ".sl-cursor-fill{position:absolute;left:1px;top:1px;width:11px;height:17px;background:#fff}";
         var st = document.createElement("style");
         st.id = "sl-menu-css";
         st.textContent = css;
@@ -2872,6 +2895,8 @@ var yorenov = {
         try { el.root.classList.add("sl-open"); } catch (e) {}
         makeFakeCursor();
         document.addEventListener("mousemove", onCursorMove, true);
+        updatePreview();
+        applyScale();
         try { if (typeof window.showCursor === "function") window.showCursor(true); } catch (e) {}
         try { if (typeof window.setCursorVisible === "function") window.setCursorVisible(true); } catch (e) {}
     }
@@ -2910,6 +2935,7 @@ var yorenov = {
     }
 
     function boot() {
+        forceFonts();
         injectCss();
         buildDom();
         window.addEventListener("keydown", onKey, true);

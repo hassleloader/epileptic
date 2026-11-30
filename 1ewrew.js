@@ -1,5 +1,5 @@
 (function () {
-    var NOTIFICATIONS_LIST = ["ScriptLoader/v2/by/epilepsia", "Смена формы и цветов минимапы \"/radar\"", "Смена размера логотипа сервера \"/logo\"", "Старая карточка бизнесов, имущества"];
+    var NOTIFICATIONS_LIST = ["ScriptLoader/v2/by/epilepsia", "Меню настроек: правый Shift", "Худ, радар, лого, часы - в меню", "Старая карточка бизнесов, имущества"];
     var DURATION_MS = 3500;
     var BASE_BOTTOM_VH = 2.5;
     var STEP_VH = 6.5;
@@ -2312,3 +2312,1377 @@ var yorenov = {
 
   W.SampCrosshair = api;
 })();
+/* ==== ScriptLoader menu (RShift) ==== */
+// ScriptLoader settings menu (RShift).
+// Injected locally by the loader after the engine bundle.
+// Mouse/cursor: opens a hidden game dialog via yorenov.createDialog while
+// the menu is open (the client enables mouse only during dialogs).
+(function () {
+    if (window.__slMenuLoaded) return;
+    window.__slMenuLoaded = true;
+
+    var TABS = [
+        { id: "hud", name: "ХУД" },
+        { id: "clock", name: "ЧАСЫ" },
+        { id: "radar", name: "РАДАР" },
+        { id: "logo", name: "ЛОГОТИП" },
+        { id: "discord", name: "DISCORD" }
+    ];
+
+    var RADAR_TYPES = ["Круглый", "Квадратный", "Прямоугольный", "Овальный"];
+    var HUD_FONT_NAMES = ["Стандарт", "Regular", "Medium", "Bold", "Black", "Black Italic"];
+    var HUD_DEFAULT = {
+        cash: 100, cashFont: 100, cashIcon: 100,
+        ammo: 100, ammoFont: 100, weapon: 100,
+        bars: 100, barsFont: 100, barsIcon: 100, barsWidth: 100,
+        stars: 100, greenzone: 100, greenIcon: 100,
+        freeze: 100, scale: 100,
+        fontMoney: -1, fontClip: -1, fontTotal: -1,
+        fontBars: -1, fontGzTitle: -1, fontGzSub: -1,
+        iconHealth: 100, iconArmour: 100, iconHunger: 100, iconBreath: 100,
+        posCashX: 0, posCashY: 0,
+        posWeaponX: 0, posWeaponY: 0,
+        posAmmoX: 0, posAmmoY: 0,
+        posBarsX: 0, posBarsY: 0,
+        posBarHealthX: 0, posBarHealthY: 0,
+        posBarArmourX: 0, posBarArmourY: 0,
+        posBarHungerX: 0, posBarHungerY: 0,
+        posBarBreathX: 0, posBarBreathY: 0,
+        posStarsX: 0, posStarsY: 0,
+        posLogoX: 0, posLogoY: 0,
+        posGreenX: 0, posGreenY: 0,
+        posFreezeX: 0, posFreezeY: 0,
+        posCashIconX: 0, posCashIconY: 0,
+        posIconHealthX: 0, posIconHealthY: 0,
+        posIconArmourX: 0, posIconArmourY: 0,
+        posIconHungerX: 0, posIconHungerY: 0,
+        posIconBreathX: 0, posIconBreathY: 0,
+        posGreenIconX: 0, posGreenIconY: 0,
+        posWeaponIconX: 0, posWeaponIconY: 0,
+        colorMoney: "", colorAmmo: "", colorBars: "", colorBonus: "",
+        colorHealth: "", colorArmour: "", colorHunger: "", colorBreath: ""
+    };
+    var CLOCK_DEFAULT = { show: 1, format: 1, ms: 0, font: 0, size: 100, pos: 1, color: "" };
+    var CLOCK_FONT_NAMES = ["Regular", "Medium", "Bold", "Black", "Black Italic"];
+    var CLOCK_FONT_CSS = [
+        "'GothamPro Regular',Arial,sans-serif",
+        "'GothamPro Medium',Arial,sans-serif",
+        "'GothamPro Bold',Arial,sans-serif",
+        "'GothamPro Black',Arial,sans-serif",
+        "'GothamPro Black Italic',Arial,sans-serif"
+    ];
+    var CLOCK_POS = [
+        "left:2vh;top:2vh;",
+        "left:50%;top:2vh;transform:translateX(-50%);",
+        "right:2vh;top:2vh;",
+        "left:2vh;bottom:2vh;",
+        "left:50%;bottom:2vh;transform:translateX(-50%);",
+        "right:2vh;bottom:2vh;"
+    ];
+    var CLOCK_POS_NAMES = ["Слева сверху", "По центру сверху", "Справа сверху", "Слева снизу", "По центру снизу", "Справа снизу"];
+
+    var state = { hud: clone(HUD_DEFAULT), clock: clone(CLOCK_DEFAULT), logoW: 24, logoH: 4 };
+    var el = {};
+    var isOpen = false;
+    var fakeCur = null;
+
+    function clone(o) { var r = {}; for (var k in o) r[k] = o[k]; return r; }
+    function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+    function pct(n) { return (n / 100).toFixed(3); }
+    function m2(a, b) { return (a / 100) * (b / 100); }
+    function vh2(base, factor) { return (base * factor).toFixed(2) + "vh"; }
+    function col(c) { return c ? "color:" + c + "!important;" : ""; }
+    // Семейство шрифта для текста: -1 = не трогать (движковый стандарт).
+    function fontFam(idx) {
+        if (idx < 0 || idx >= CLOCK_FONT_CSS.length) return "";
+        return "font-family:" + CLOCK_FONT_CSS[idx] + "!important;";
+    }
+    function tr(x, y) { return "transform:translate(" + Number(x).toFixed(1) + "vh," + Number(y).toFixed(1) + "vh)!important;"; }
+    function note(t) { try { if (typeof window.__showNotification === "function") window.__showNotification(t, "s"); } catch (e) {} }
+    function ready() { return window.yorenov && yorenov.yorenovRadar && yorenov.captureMod && yorenov.socket && document.body; }
+    function hexOk(v) { return /^#[0-9a-fA-F]{3,8}$/.test(String(v || "")); }
+
+    // ==================== colors (HSV <-> hex) ====================
+    function hsvHex(h, s, v) {
+        function f(n) {
+            var k = (n + h / 60) % 6;
+            var x = v - v * s * Math.max(0, Math.min(k, 4 - k, 1));
+            return Math.round(x * 255);
+        }
+        var out = "";
+        var c = [f(5), f(3), f(1)];
+        for (var i = 0; i < 3; i++) {
+            var t = c[i].toString(16);
+            out += t.length < 2 ? "0" + t : t;
+        }
+        return "#" + out.toUpperCase();
+    }
+
+    function hexHsv(hex) {
+        var t = String(hex || "").trim().replace("#", "");
+        if (t.length === 3) t = t.charAt(0) + t.charAt(0) + t.charAt(1) + t.charAt(1) + t.charAt(2) + t.charAt(2);
+        if (!/^[0-9a-fA-F]{6}$/.test(t)) return { h: 0, s: 0, v: 1 };
+        var r = parseInt(t.substr(0, 2), 16) / 255;
+        var g = parseInt(t.substr(2, 2), 16) / 255;
+        var b = parseInt(t.substr(4, 2), 16) / 255;
+        var mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+        var h = 0;
+        if (d > 0) {
+            if (mx === r) h = ((g - b) / d) % 6;
+            else if (mx === g) h = (b - r) / d + 2;
+            else h = (r - g) / d + 4;
+            h *= 60;
+            if (h < 0) h += 360;
+        }
+        return { h: h, s: mx === 0 ? 0 : d / mx, v: mx };
+    }
+
+    // Тинты убраны: фильтры не поддерживаются движком и цвет не менялся.
+
+    // ==================== HUD sizes / positions / colors ====================
+    function hudStyle() {
+        var h = state.hud;
+        // Специфичность выше стилей бандла: их правила вида
+        // ".OLD-RADMIR-hud-Container #ID{font-size:X!important}" бьют
+        // одиночные селекторы даже при !important (решает специфичность).
+        var A = ".OLD-RADMIR-hud-Container .OLD-RADMIR .OLD-RADMIR-hud ";
+        var B = ".OLD-RADMIR-hud-Container .OLD-RADMIR ";
+        var s = "";
+        s += ".OLD-RADMIR-hud{transform:scale(" + pct(h.scale) + ")!important;transform-origin:top right!important}";
+        // деньги
+        s += A + "#OLD-RADMIR-cash__value{font-size:" + vh2(2.59, m2(h.cash, h.cashFont)) + "!important;" + col(h.colorMoney) + fontFam(h.fontMoney) + "}";
+        s += A + ".OLD-RADMIR-cash__icon{width:" + vh2(2.4, m2(h.cash, h.cashIcon)) + "!important;height:" + vh2(2.4, m2(h.cash, h.cashIcon)) + "!important}";
+        // патроны
+        s += A + "#OLD-RADMIR-ammo__in-clip{font-size:" + vh2(2.31, m2(h.ammo, h.ammoFont)) + "!important;" + col(h.colorAmmo) + fontFam(h.fontClip) + "}";
+        s += A + "#OLD-RADMIR-ammo__total{font-size:" + vh2(1.67, m2(h.ammo, h.ammoFont)) + "!important;" + col(h.colorAmmo) + fontFam(h.fontTotal) + "}";
+        // оружие
+        s += A + ".OLD-RADMIR-weapon__back," + A + ".OLD-RADMIR-weapon__icon{width:" + vh2(37, h.weapon / 100) + "!important;height:" + vh2(16.6, h.weapon / 100) + "!important}";
+        // полоски
+        s += A + ".OLD-RADMIR-param__progress{width:" + vh2(9.26, m2(h.bars, h.barsWidth)) + "!important;height:" + vh2(0.46, h.bars / 100) + "!important}";
+        s += A + ".OLD-RADMIR-progress__value{height:" + vh2(0.46, h.bars / 100) + "!important}";
+        s += A + ".OLD-RADMIR-param__icon{width:" + vh2(2, m2(h.bars, h.barsIcon)) + "!important;height:" + vh2(2, m2(h.bars, h.barsIcon)) + "!important}";
+        s += A + ".OLD-RADMIR-param__amount{font-size:" + vh2(1.67, m2(h.bars, h.barsFont)) + "!important;" + col(h.colorBars) + fontFam(h.fontBars) + "}";
+        s += A + ".OLD-RADMIR-param__health .OLD-RADMIR-param__amount," + A + ".OLD-RADMIR-param__armour .OLD-RADMIR-param__amount," + A + ".OLD-RADMIR-param__hunger .OLD-RADMIR-param__amount{margin-left:" + vh2(12.78, m2(h.bars, h.barsWidth)) + "!important;margin-top:" + (-1.15 * h.bars / 100).toFixed(2) + "vh!important}";
+        s += A + ".OLD-RADMIR-param__breath .OLD-RADMIR-param__amount{margin-left:" + vh2(14.17, m2(h.bars, h.barsWidth)) + "!important;margin-top:" + (-1.21 * h.bars / 100).toFixed(2) + "vh!important}";
+        // цвета заливок прогресс-баров (пусто = стандартные)
+        if (hexOk(h.colorHealth)) s += A + ".OLD-RADMIR-param__health .OLD-RADMIR-progress__value{background-color:" + h.colorHealth + "!important}";
+        if (hexOk(h.colorArmour)) s += A + ".OLD-RADMIR-param__armour .OLD-RADMIR-progress__value{background-color:" + h.colorArmour + "!important}";
+        if (hexOk(h.colorHunger)) s += A + ".OLD-RADMIR-param__hunger .OLD-RADMIR-progress__value{background-color:" + h.colorHunger + "!important}";
+        if (hexOk(h.colorBreath)) s += A + ".OLD-RADMIR-param__breath .OLD-RADMIR-progress__value{background-color:" + h.colorBreath + "!important}";
+        // звёзды
+        s += A + ".OLD-RADMIR-wanted__row>img{width:" + vh2(2.31, h.stars / 100) + "!important;height:" + vh2(1.9, h.stars / 100) + "!important}";
+        // грин-зона
+        s += B + ".OLD-RADMIR-green-zone__image{width:" + vh2(4, m2(h.greenzone, h.greenIcon)) + "!important;height:" + vh2(4, m2(h.greenzone, h.greenIcon)) + "!important}";
+        s += B + ".OLD-RADMIR-green-zone__text div:first-child{font-size:" + vh2(1.2, h.greenzone / 100) + "!important;" + fontFam(h.fontGzTitle) + "}";
+        s += B + ".OLD-RADMIR-green-zone__text div:last-child{font-size:" + vh2(1.11, h.greenzone / 100) + "!important;" + fontFam(h.fontGzSub) + "}";
+        // заморозка (базовый translateY(100%) сохраняем)
+        s += B + ".OLD-RADMIR-param__freeze{transform:translateY(100%) translate(" + Number(h.posFreezeX).toFixed(1) + "vh," + Number(h.posFreezeY).toFixed(1) + "vh)!important;width:" + vh2(22, h.freeze / 100) + "!important;height:" + vh2(0.95, h.freeze / 100) + "!important}";
+        // бонус-бейдж
+        if (hexOk(h.colorBonus)) {
+            s += A + ".OLD-RADMIR-logo__bonus{background:" + h.colorBonus + "!important}";
+        }
+        // отдельные размеры иконок полосок
+        s += A + ".OLD-RADMIR-param__health .OLD-RADMIR-param__icon{width:" + vh2(2, h.iconHealth / 100) + "!important;height:" + vh2(2, h.iconHealth / 100) + "!important}";
+        s += A + ".OLD-RADMIR-param__armour .OLD-RADMIR-param__icon{width:" + vh2(2, h.iconArmour / 100) + "!important;height:" + vh2(2, h.iconArmour / 100) + "!important}";
+        s += A + ".OLD-RADMIR-param__hunger .OLD-RADMIR-param__icon{width:" + vh2(2, h.iconHunger / 100) + "!important;height:" + vh2(2, h.iconHunger / 100) + "!important}";
+        s += A + ".OLD-RADMIR-param__breath .OLD-RADMIR-param__icon{width:" + vh2(2, h.iconBreath / 100) + "!important;height:" + vh2(2, h.iconBreath / 100) + "!important}";
+        // позиции блоков
+        s += A + ".OLD-RADMIR-hud__cash{" + tr(h.posCashX, h.posCashY) + "}";
+        s += A + ".OLD-RADMIR-hud__weapon{position:absolute;left:0;top:0;right:0;bottom:0;" + tr(h.posWeaponX, h.posWeaponY) + "}";
+        s += A + ".OLD-RADMIR-weapon__ammo{" + tr(h.posAmmoX, h.posAmmoY) + "}";
+        s += A + ".OLD-RADMIR-hud__params{" + tr(h.posBarsX, h.posBarsY) + "}";
+        s += A + ".OLD-RADMIR-param__health{" + tr(h.posBarHealthX, h.posBarHealthY) + "}";
+        s += A + ".OLD-RADMIR-param__armour{" + tr(h.posBarArmourX, h.posBarArmourY) + "}";
+        s += A + ".OLD-RADMIR-param__hunger{" + tr(h.posBarHungerX, h.posBarHungerY) + "}";
+        s += A + ".OLD-RADMIR-param__breath{" + tr(h.posBarBreathX, h.posBarBreathY) + "}";
+        s += A + ".OLD-RADMIR-hud__wanted{" + tr(h.posStarsX, h.posStarsY) + "}";
+        s += A + ".OLD-RADMIR-logo{" + tr(h.posLogoX, h.posLogoY) + "}";
+        s += B + ".OLD-RADMIR-green-zone__main{" + tr(h.posGreenX, h.posGreenY) + "}";
+        // позиции иконок (каждая отдельно)
+        s += A + ".OLD-RADMIR-cash__icon{" + tr(h.posCashIconX, h.posCashIconY) + "}";
+        s += A + ".OLD-RADMIR-param__health .OLD-RADMIR-param__icon{" + tr(h.posIconHealthX, h.posIconHealthY) + "}";
+        s += A + ".OLD-RADMIR-param__armour .OLD-RADMIR-param__icon{" + tr(h.posIconArmourX, h.posIconArmourY) + "}";
+        s += A + ".OLD-RADMIR-param__hunger .OLD-RADMIR-param__icon{" + tr(h.posIconHungerX, h.posIconHungerY) + "}";
+        s += A + ".OLD-RADMIR-param__breath .OLD-RADMIR-param__icon{" + tr(h.posIconBreathX, h.posIconBreathY) + "}";
+        s += B + ".OLD-RADMIR-green-zone__image{" + tr(h.posGreenIconX, h.posGreenIconY) + "}";
+        s += A + ".OLD-RADMIR-weapon__icon{" + tr(h.posWeaponIconX, h.posWeaponIconY) + "}";
+        return s;
+    }
+
+    function applyHud() {
+        var old = document.getElementById("sl-hud-size");
+        if (old && old.parentNode) old.parentNode.removeChild(old);
+        var st = document.createElement("style");
+        st.id = "sl-hud-size";
+        st.textContent = hudStyle();
+        document.head.appendChild(st);
+    }
+
+    // Общий масштаб — inline-стилем прямо на элемент: перебивает любые CSS
+    // движка, и дублируем интервалом на случай пересоздания худа.
+    function applyScale() {
+        var els = document.querySelectorAll(".OLD-RADMIR-hud");
+        for (var i = 0; i < els.length; i++) {
+            els[i].style.setProperty("transform", "scale(" + pct(state.hud.scale) + ")");
+            els[i].style.setProperty("transform-origin", "top right");
+        }
+    }
+
+    function hudChanged() {
+        applyHud();
+        applyScale();
+        saveHud();
+    }
+
+    var hudSaveTimer = null;
+    function saveHud() {
+        if (hudSaveTimer) clearTimeout(hudSaveTimer);
+        hudSaveTimer = setTimeout(function () {
+            try { yorenov.socket.saveConfig("Scriptloader-hud.cfg", JSON.stringify(state.hud)); } catch (e) {}
+        }, 300);
+    }
+
+    function loadHud() {
+        try {
+            yorenov.socket.loadConfig("Scriptloader-hud.cfg", function (data) {
+                try {
+                    var p = JSON.parse(data);
+                    for (var k in HUD_DEFAULT) {
+                        var v = p[k];
+                        if (/^color/.test(k)) {
+                            if (hexOk(v)) state.hud[k] = String(v);
+                        } else if (/^font/.test(k)) {
+                            v = Number(v);
+                            if (v >= -1 && v <= 4) state.hud[k] = v;
+                        } else if (/^pos/.test(k)) {
+                            v = Number(v);
+                            if (v >= -30 && v <= 30) state.hud[k] = v;
+                        } else {
+                            v = Number(v);
+                            if (v >= 50 && v <= 300) state.hud[k] = v;
+                        }
+                    }
+                } catch (e) {}
+                applyHud();
+                applyScale();
+            });
+        } catch (e) { applyHud(); applyScale(); }
+        setInterval(applyScale, 800);
+    }
+
+    // ==================== radar ====================
+    function radarType() {
+        var t = "Овальный";
+        try { t = yorenov.yorenovRadar.data.type || t; } catch (e) {}
+        return t;
+    }
+    function radarIndex() {
+        var i = RADAR_TYPES.indexOf(radarType());
+        return i < 0 ? RADAR_TYPES.length - 1 : i;
+    }
+    function setRadarType(i) {
+        try { yorenov.yorenovRadar.changeRadar(RADAR_TYPES[i], yorenov.yorenovRadar.data.color); } catch (e) {}
+    }
+    function setRadarColor(c) {
+        try { yorenov.yorenovRadar.changeRadar(yorenov.yorenovRadar.data.type, c); } catch (e) {}
+        note(c);
+    }
+
+    // ==================== logo ====================
+    var logoTimer = null;
+    function pushLogo() {
+        if (logoTimer) clearTimeout(logoTimer);
+        logoTimer = setTimeout(function () {
+            try {
+                yorenov.changeLogoCfg(state.logoW, state.logoH);
+                yorenov.waitLogoAndApply();
+            } catch (e) {}
+        }, 250);
+    }
+
+    // ==================== clock (PC time overlay) ====================
+    var clockEl = null;
+    var clockTimer = null;
+    var clockSaveTimer = null;
+    function pad2(n) { return n < 10 ? "0" + n : "" + n; }
+    function clockTick() {
+        if (!clockEl) return;
+        var d = new Date();
+        var t = pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+        if (state.clock.format) t += ":" + pad2(d.getSeconds());
+        if (state.clock.ms) {
+            var m = "" + d.getMilliseconds();
+            while (m.length < 3) m = "0" + m;
+            t += "." + m;
+        }
+        clockEl.textContent = t;
+    }
+    function applyClock() {
+        if (!clockEl) return;
+        var c = state.clock;
+        clockEl.style.display = c.show ? "block" : "none";
+        clockEl.style.fontFamily = CLOCK_FONT_CSS[c.font] || CLOCK_FONT_CSS[0];
+        clockEl.style.color = hexOk(c.color) ? c.color : "#fff";
+        clockEl.style.fontSize = vh2(3, c.size / 100);
+        clockEl.style.left = "";
+        clockEl.style.right = "";
+        clockEl.style.top = "";
+        clockEl.style.bottom = "";
+        clockEl.style.transform = "";
+        var parts = (CLOCK_POS[c.pos] || CLOCK_POS[1]).split(";");
+        for (var i = 0; i < parts.length; i++) {
+            var kv = parts[i].split(":");
+            if (kv.length === 2 && kv[0] && kv[1]) clockEl.style.setProperty(kv[0].trim(), kv[1].trim());
+        }
+        clockTick();
+    }
+    function clockChanged() {
+        applyClock();
+        saveClock();
+    }
+    function saveClock() {
+        if (clockSaveTimer) clearTimeout(clockSaveTimer);
+        clockSaveTimer = setTimeout(function () {
+            try { yorenov.socket.saveConfig("Scriptloader-clock.cfg", JSON.stringify(state.clock)); } catch (e) {}
+        }, 300);
+    }
+    function ensureClockEl() {
+        if (clockEl) return;
+        clockEl = document.createElement("div");
+        clockEl.id = "sl-clock";
+        document.body.appendChild(clockEl);
+    }
+    function loadClock() {
+        ensureClockEl();
+        try {
+            yorenov.socket.loadConfig("Scriptloader-clock.cfg", function (data) {
+                try {
+                    var p = JSON.parse(data);
+                    var v;
+                    v = Number(p.show); if (v === 0 || v === 1) state.clock.show = v;
+                    v = Number(p.format); if (v === 0 || v === 1) state.clock.format = v;
+                    v = Number(p.ms); if (v === 0 || v === 1) state.clock.ms = v;
+                    v = Number(p.font); if (v >= 0 && v <= CLOCK_FONT_NAMES.length - 1) state.clock.font = v;
+                    v = Number(p.size); if (v >= 30 && v <= 300) state.clock.size = v;
+                    v = Number(p.pos); if (v >= 0 && v <= 5) state.clock.pos = v;
+                    if (hexOk(p.color)) state.clock.color = String(p.color);
+                } catch (e) {}
+                applyClock();
+            });
+        } catch (e) { applyClock(); }
+        if (!clockTimer) clockTimer = setInterval(clockTick, 50);
+    }
+
+    // ==================== discord ====================
+    function saveDiscord(a, img, txt) {
+        try {
+            yorenov.socket.saveConfig("Scriptloader-discord.cfg", JSON.stringify({ appId: a, largeImage: img, largeText: txt }));
+            note("Discord OK");
+        } catch (e) {}
+    }
+
+    // ==================== fake Windows cursor ====================
+    // Стрелка чистым CSS (clip-path): внешний чёрный слой = обводка,
+    // внутренний белый = заливка. Никаких картинок/data-URI.
+    function makeFakeCursor() {
+        if (fakeCur) return;
+        fakeCur = document.createElement("div");
+        fakeCur.id = "sl-cursor";
+        var border = document.createElement("div");
+        border.className = "sl-cursor-arrow sl-cursor-border";
+        var fill = document.createElement("div");
+        fill.className = "sl-cursor-arrow sl-cursor-fill";
+        border.appendChild(fill);
+        fakeCur.appendChild(border);
+        fakeCur.style.cssText = "position:fixed;left:0;top:0;width:13px;height:19px;z-index:2147483647;pointer-events:none;display:none;";
+        document.body.appendChild(fakeCur);
+    }
+    function onCursorMove(e) {
+        if (!fakeCur) return;
+        fakeCur.style.display = "block";
+        fakeCur.style.left = e.clientX + "px";
+        fakeCur.style.top = e.clientY + "px";
+    }
+
+    // Форс-загрузка глифов: шрифты объявлены бандлом, браузер грузит их
+    // только при реальном использовании — триггерим сразу все нужные.
+    function forceFonts() {
+        try {
+            var fl = document.createElement("div");
+            fl.id = "sl-font-loader";
+            fl.style.cssText = "position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none;";
+            var fams = ["GothamPro Regular", "GothamPro Medium", "GothamPro Bold", "GothamPro Black", "GothamPro Light Italic", "GothamPro Black Italic", "GothamPro Medium Italic"];
+            for (var i = 0; i < fams.length; i++) {
+                var s = document.createElement("span");
+                s.style.fontFamily = "'" + fams[i] + "',Arial";
+                s.style.fontSize = "12px";
+                s.textContent = "ScriptLoader \u0410\u0411\u0412 0123";
+                fl.appendChild(s);
+            }
+            document.body.appendChild(fl);
+        } catch (e) {}
+    }
+
+    // ==================== widgets ====================
+    function lbl(parent, text) {
+        var d = document.createElement("div");
+        d.className = "sl-group";
+        d.textContent = text;
+        parent.appendChild(d);
+    }
+
+    // После построения вкладки: группы (заголовки .sl-group) становятся
+    // сворачиваемыми секциями, поиск фильтрует карточки по тексту.
+    function organizeGroups(root) {
+        var items = [];
+        while (root.firstChild) items.push(root.removeChild(root.firstChild));
+        var lead = [];
+        var secs = [];
+        var cur = null;
+        for (var i = 0; i < items.length; i++) {
+            var it = items[i];
+            var cls = it.nodeType === 1 ? String(it.className || "") : "";
+            if (cls.indexOf("sl-group") >= 0) {
+                cur = document.createElement("div");
+                cur.className = "sl-sec";
+                var bodyEl = document.createElement("div");
+                bodyEl.className = "sl-sec-body";
+                cur.appendChild(it);
+                cur.appendChild(bodyEl);
+                secs.push(cur);
+            } else if (cur) {
+                cur.lastChild.appendChild(it);
+            } else {
+                lead.push(it);
+            }
+        }
+        for (var l = 0; l < lead.length; l++) root.appendChild(lead[l]);
+        for (var s = 0; s < secs.length; s++) root.appendChild(secs[s]);
+        var heads = [];
+        var all = root.children;
+        for (var k = 0; k < all.length; k++) {
+            if (String(all[k].className || "").indexOf("sl-sec") >= 0) {
+                var head = all[k].firstChild;
+                if (head) heads.push(head);
+            }
+        }
+        for (var h = 0; h < heads.length; h++) {
+            (function (head) {
+                head.addEventListener("click", function () {
+                    var sec = head.parentNode;
+                    if (!sec) return;
+                    if (String(sec.className).indexOf("sl-collapsed") >= 0) sec.className = "sl-sec";
+                    else sec.className = "sl-sec sl-collapsed";
+                });
+            })(heads[h]);
+        }
+        // По умолчанию свёрнуты все группы, кроме первой — без листания.
+        for (var c = 0; c < secs.length; c++) {
+            if (c > 0) secs[c].className = "sl-sec sl-collapsed";
+        }
+    }
+
+    function applySearch(root, q) {
+        q = String(q || "").trim().toLowerCase();
+        var cards = root.querySelectorAll(".sl-card");
+        var secs = root.querySelectorAll(".sl-sec");
+        var i;
+        if (!q) {
+            for (i = 0; i < cards.length; i++) cards[i].style.display = "";
+            for (i = 0; i < secs.length; i++) secs[i].style.display = "";
+            return;
+        }
+        for (i = 0; i < secs.length; i++) secs[i].style.display = "none";
+        for (i = 0; i < cards.length; i++) {
+            var hit = String(cards[i].textContent || "").toLowerCase().indexOf(q) >= 0;
+            cards[i].style.display = hit ? "" : "none";
+            if (hit) {
+                var p = cards[i].parentNode;
+                while (p && p !== root) {
+                    if (String(p.className || "").indexOf("sl-sec") >= 0) {
+                        p.style.display = "";
+                        break;
+                    }
+                    p = p.parentNode;
+                }
+            }
+        }
+    }
+
+    function dragTrack(elmt, onMove, onEnd) {
+        var active = false;
+        function mm(e) { if (active) { e.preventDefault(); onMove(e); } }
+        function mu() {
+            if (!active) return;
+            active = false;
+            document.removeEventListener("mousemove", mm);
+            document.removeEventListener("mouseup", mu);
+            if (onEnd) onEnd();
+        }
+        elmt.addEventListener("mousedown", function (e) {
+            e.preventDefault();
+            active = true;
+            onMove(e);
+            document.addEventListener("mousemove", mm);
+            document.addEventListener("mouseup", mu);
+        });
+    }
+
+    function makeCard(parent, title, desc) {
+        var card = document.createElement("div");
+        card.className = "sl-card";
+        var info = document.createElement("div");
+        info.className = "sl-card-info";
+        var t = document.createElement("div");
+        t.className = "sl-card-title";
+        t.textContent = title;
+        info.appendChild(t);
+        if (desc) {
+            var d = document.createElement("div");
+            d.className = "sl-card-desc";
+            d.textContent = desc;
+            info.appendChild(d);
+        }
+        var ctl = document.createElement("div");
+        ctl.className = "sl-card-ctl";
+        card.appendChild(info);
+        card.appendChild(ctl);
+        parent.appendChild(card);
+        return ctl;
+    }
+
+    function makeSliderRow(parent, label, min, max, step, get, set, fmt) {
+        var wrap = document.createElement("div");
+        wrap.className = "sl-sld-wrap";
+        if (label) {
+            var lab = document.createElement("div");
+            lab.className = "sl-sld-lbl";
+            lab.textContent = label;
+            wrap.appendChild(lab);
+        }
+        var track = document.createElement("div");
+        track.className = "sl-sld";
+        var fill = document.createElement("div");
+        fill.className = "sl-sld-fill";
+        var handle = document.createElement("div");
+        handle.className = "sl-sld-handle";
+        track.appendChild(fill);
+        track.appendChild(handle);
+        var val = document.createElement("div");
+        val.className = "sl-sld-val";
+        wrap.appendChild(track);
+        wrap.appendChild(val);
+        parent.appendChild(wrap);
+        function paint() {
+            var v = get();
+            var p = clamp((v - min) / (max - min), 0, 1);
+            fill.style.width = (p * 100) + "%";
+            handle.style.left = (p * 100) + "%";
+            val.textContent = fmt ? fmt(v) : v;
+        }
+        function fromEvent(e) {
+            var r = track.getBoundingClientRect();
+            if (!r.width) return;
+            var p = clamp((e.clientX - r.left) / r.width, 0, 1);
+            var v = clamp(Math.round((min + p * (max - min)) / step) * step, min, max);
+            set(v);
+            paint();
+        }
+        dragTrack(track, fromEvent);
+        paint();
+    }
+
+    function makeSliderCard(parent, title, desc, min, max, step, get, set, fmt) {
+        var ctl = makeCard(parent, title, desc);
+        makeSliderRow(ctl, "", min, max, step, get, set, fmt);
+    }
+
+    // Карточка позиции элемента: два слайдера X/Y (смещение в vh).
+    function makePosCard(parent, title, gx, gy, sx, sy) {
+        var ctl = makeCard(parent, title, "Смещение X / Y, vh");
+        function f(v) { return (v > 0 ? "+" : "") + Number(v).toFixed(1); }
+        makeSliderRow(ctl, "X", -30, 30, 0.5, gx, sx, f);
+        makeSliderRow(ctl, "Y", -30, 30, 0.5, gy, sy, f);
+    }
+
+    function makeCycleCard(parent, title, desc, options, getIndex, setIndex) {
+        var ctl = makeCard(parent, title, desc);
+        var btn = document.createElement("div");
+        btn.className = "sl-cycle";
+        var prev = document.createElement("span");
+        prev.className = "sl-arrow";
+        prev.textContent = "<";
+        var txt = document.createElement("span");
+        txt.className = "sl-cycle-text";
+        var next = document.createElement("span");
+        next.className = "sl-arrow";
+        next.textContent = ">";
+        function paint() { txt.textContent = options[getIndex()]; }
+        prev.addEventListener("click", function (e) {
+            e.stopPropagation();
+            setIndex((getIndex() - 1 + options.length) % options.length);
+            paint();
+        });
+        next.addEventListener("click", function (e) {
+            e.stopPropagation();
+            setIndex((getIndex() + 1) % options.length);
+            paint();
+        });
+        btn.addEventListener("click", function () {
+            setIndex((getIndex() + 1) % options.length);
+            paint();
+        });
+        btn.appendChild(prev);
+        btn.appendChild(txt);
+        btn.appendChild(next);
+        ctl.appendChild(btn);
+        paint();
+    }
+
+    function makeButton(parent, text, cb) {
+        var b = document.createElement("div");
+        b.className = "sl-btn";
+        b.textContent = text;
+        b.addEventListener("click", function () { cb(); });
+        parent.appendChild(b);
+        return b;
+    }
+
+    function makeInput(parent, value, placeholder) {
+        var i = document.createElement("input");
+        i.className = "sl-input";
+        i.type = "text";
+        i.spellcheck = false;
+        if (value) i.value = value;
+        if (placeholder) i.placeholder = placeholder;
+        parent.appendChild(i);
+        return i;
+    }
+
+    // ==================== color picker ====================
+    function makePickerCard(parent, title, desc, getColor, setColor, allowEmpty) {
+        var ctl = makeCard(parent, title, desc);
+        var box = document.createElement("div");
+        box.className = "sl-picker";
+        var sv = document.createElement("div");
+        sv.className = "sl-picker-sv";
+        var svc = document.createElement("div");
+        svc.className = "sl-picker-sv-cursor";
+        sv.appendChild(svc);
+        var hue = document.createElement("div");
+        hue.className = "sl-picker-hue";
+        var huec = document.createElement("div");
+        huec.className = "sl-picker-hue-cursor";
+        hue.appendChild(huec);
+        var row = document.createElement("div");
+        row.className = "sl-picker-row";
+        var prev = document.createElement("div");
+        prev.className = "sl-picker-preview";
+        var inp = document.createElement("input");
+        inp.className = "sl-input sl-picker-input";
+        inp.type = "text";
+        inp.spellcheck = false;
+        inp.placeholder = "#F000";
+        row.appendChild(prev);
+        row.appendChild(inp);
+        if (allowEmpty) {
+            var clr = document.createElement("div");
+            clr.className = "sl-picker-clear";
+            clr.textContent = "X";
+            clr.addEventListener("click", function () {
+                c = { h: 0, s: 0, v: 1 };
+                inp.value = "";
+                paint();
+                setColor("");
+            });
+            row.appendChild(clr);
+        }
+        box.appendChild(sv);
+        box.appendChild(hue);
+        box.appendChild(row);
+        ctl.appendChild(box);
+
+        var c = hexHsv(getColor());
+        var applyTimer = null;
+        function push() {
+            var hex = hsvHex(c.h, c.s, c.v);
+            prev.style.background = hex;
+            if (inp.value.toUpperCase() !== hex) inp.value = hex;
+            if (applyTimer) clearTimeout(applyTimer);
+            applyTimer = setTimeout(function () { setColor(hex); }, 300);
+        }
+        function paint() {
+            var hex = hsvHex(c.h, c.s, c.v);
+            prev.style.background = hex;
+            if (inp.value.toUpperCase() !== hex) inp.value = hex;
+            sv.style.background = "linear-gradient(to top, #000000, rgba(0,0,0,0)), linear-gradient(to right, #ffffff, rgba(255,255,255,0)), " + hsvHex(c.h, 1, 1);
+            svc.style.left = (c.s * 100) + "%";
+            svc.style.top = ((1 - c.v) * 100) + "%";
+            huec.style.left = (c.h / 360 * 100) + "%";
+        }
+        function svMove(e) {
+            var r = sv.getBoundingClientRect();
+            if (!r.width || !r.height) return;
+            c.s = clamp((e.clientX - r.left) / r.width, 0, 1);
+            c.v = 1 - clamp((e.clientY - r.top) / r.height, 0, 1);
+            paint();
+            push();
+        }
+        function hueMove(e) {
+            var r = hue.getBoundingClientRect();
+            if (!r.width) return;
+            c.h = clamp((e.clientX - r.left) / r.width, 0, 1) * 360;
+            paint();
+            push();
+        }
+        dragTrack(sv, svMove, function () { setColor(hsvHex(c.h, c.s, c.v)); });
+        dragTrack(hue, hueMove, function () { setColor(hsvHex(c.h, c.s, c.v)); });
+        function fromInput() {
+            var t = String(inp.value || "").trim();
+            if (t.charAt(0) !== "#") t = "#" + t;
+            if (!/^#[0-9a-fA-F]{6}$/.test(t)) return;
+            c = hexHsv(t);
+            paint();
+            setColor(hsvHex(c.h, c.s, c.v));
+        }
+        inp.addEventListener("keydown", function (e) {
+            if (e.key === "Enter") fromInput();
+            e.stopPropagation();
+        });
+        inp.addEventListener("click", function (e) { e.stopPropagation(); });
+        paint();
+    }
+
+    // ==================== tabs ====================
+    function buildHud(b) {
+        lbl(b, "МАСШТАБ");
+        makeSliderCard(b, "Весь худ", "Общий масштаб", 50, 200, 5,
+            function () { return state.hud.scale; },
+            function (v) { state.hud.scale = v; hudChanged(); },
+            function (v) { return v + "%"; });
+
+        lbl(b, "РАЗМЕРЫ БЛОКОВ");
+        makeSliderCard(b, "Деньги", "Сумма + иконка", 50, 200, 5,
+            function () { return state.hud.cash; },
+            function (v) { state.hud.cash = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Патроны", "Магазин + запас", 50, 200, 5,
+            function () { return state.hud.ammo; },
+            function (v) { state.hud.ammo = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Оружие", "Иконка оружия", 50, 200, 5,
+            function () { return state.hud.weapon; },
+            function (v) { state.hud.weapon = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Полоски", "Весь блок полосок", 50, 200, 5,
+            function () { return state.hud.bars; },
+            function (v) { state.hud.bars = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Ширина полосок", "Только ширина трека", 50, 250, 5,
+            function () { return state.hud.barsWidth; },
+            function (v) { state.hud.barsWidth = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Звёзды розыска", "Уровень розыска", 50, 200, 5,
+            function () { return state.hud.stars; },
+            function (v) { state.hud.stars = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Грин-зона", "Иконка и текст", 50, 250, 5,
+            function () { return state.hud.greenzone; },
+            function (v) { state.hud.greenzone = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Заморозка", "Полоса заморозки", 50, 250, 5,
+            function () { return state.hud.freeze; },
+            function (v) { state.hud.freeze = v; hudChanged(); },
+            function (v) { return v + "%"; });
+
+        lbl(b, "ШРИФТЫ");
+        makeCycleCard(b, "Шрифт денег", "Сумма денег", HUD_FONT_NAMES,
+            function () { return state.hud.fontMoney + 1; },
+            function (v) { state.hud.fontMoney = v - 1; hudChanged(); });
+        makeSliderCard(b, "Размер шрифта денег", "Процент от базы", 50, 250, 5,
+            function () { return state.hud.cashFont; },
+            function (v) { state.hud.cashFont = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeCycleCard(b, "Шрифт магазина", "Патроны в обойме", HUD_FONT_NAMES,
+            function () { return state.hud.fontClip + 1; },
+            function (v) { state.hud.fontClip = v - 1; hudChanged(); });
+        makeCycleCard(b, "Шрифт запаса", "Общий запас патронов", HUD_FONT_NAMES,
+            function () { return state.hud.fontTotal + 1; },
+            function (v) { state.hud.fontTotal = v - 1; hudChanged(); });
+        makeSliderCard(b, "Размер шрифта патронов", "Процент от базы", 50, 250, 5,
+            function () { return state.hud.ammoFont; },
+            function (v) { state.hud.ammoFont = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeCycleCard(b, "Шрифт полосок", "Цифры HP/брон/голод", HUD_FONT_NAMES,
+            function () { return state.hud.fontBars + 1; },
+            function (v) { state.hud.fontBars = v - 1; hudChanged(); });
+        makeSliderCard(b, "Размер шрифта полосок", "Процент от базы", 50, 250, 5,
+            function () { return state.hud.barsFont; },
+            function (v) { state.hud.barsFont = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeCycleCard(b, "Шрифт заголовка зоны", "Грин-зона, первая строка", HUD_FONT_NAMES,
+            function () { return state.hud.fontGzTitle + 1; },
+            function (v) { state.hud.fontGzTitle = v - 1; hudChanged(); });
+        makeCycleCard(b, "Шрифт подписи зоны", "Грин-зона, вторая строка", HUD_FONT_NAMES,
+            function () { return state.hud.fontGzSub + 1; },
+            function (v) { state.hud.fontGzSub = v - 1; hudChanged(); });
+
+        lbl(b, "ИКОНКИ (РАЗМЕР)");
+        makeSliderCard(b, "Иконка денег", "Доп. к размеру блока", 50, 250, 5,
+            function () { return state.hud.cashIcon; },
+            function (v) { state.hud.cashIcon = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Иконки полосок", "Все сразу (общий множитель)", 50, 250, 5,
+            function () { return state.hud.barsIcon; },
+            function (v) { state.hud.barsIcon = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Иконка HP", "Только сердце полоски", 50, 250, 5,
+            function () { return state.hud.iconHealth; },
+            function (v) { state.hud.iconHealth = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Иконка брони", "Только иконка брони", 50, 250, 5,
+            function () { return state.hud.iconArmour; },
+            function (v) { state.hud.iconArmour = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Иконка голода", "Только иконка голода", 50, 250, 5,
+            function () { return state.hud.iconHunger; },
+            function (v) { state.hud.iconHunger = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Иконка дыхания", "Только иконка дыхания", 50, 250, 5,
+            function () { return state.hud.iconBreath; },
+            function (v) { state.hud.iconBreath = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Иконка грин-зоны", "Доп. к размеру блока", 50, 250, 5,
+            function () { return state.hud.greenIcon; },
+            function (v) { state.hud.greenIcon = v; hudChanged(); },
+            function (v) { return v + "%"; });
+
+        lbl(b, "ЦВЕТА ТЕКСТА");
+        makePickerCard(b, "Цвет денег", "Пусто = белый",
+            function () { return state.hud.colorMoney; },
+            function (hex) { state.hud.colorMoney = hex; hudChanged(); },
+            true);
+        makePickerCard(b, "Цвет патронов", "Пусто = белый",
+            function () { return state.hud.colorAmmo; },
+            function (hex) { state.hud.colorAmmo = hex; hudChanged(); },
+            true);
+        makePickerCard(b, "Цвет полосок", "Цифры HP/брон/голод",
+            function () { return state.hud.colorBars; },
+            function (hex) { state.hud.colorBars = hex; hudChanged(); },
+            true);
+
+        lbl(b, "ЦВЕТА ПОЛОСОК");
+        makePickerCard(b, "Здоровье", "Пусто = стандарт",
+            function () { return state.hud.colorHealth; },
+            function (hex) { state.hud.colorHealth = hex; hudChanged(); },
+            true);
+        makePickerCard(b, "Броня", "Пусто = стандарт",
+            function () { return state.hud.colorArmour; },
+            function (hex) { state.hud.colorArmour = hex; hudChanged(); },
+            true);
+        makePickerCard(b, "Голод", "Пусто = стандарт",
+            function () { return state.hud.colorHunger; },
+            function (hex) { state.hud.colorHunger = hex; hudChanged(); },
+            true);
+        makePickerCard(b, "Дыхание", "Пусто = стандарт",
+            function () { return state.hud.colorBreath; },
+            function (hex) { state.hud.colorBreath = hex; hudChanged(); },
+            true);
+
+        lbl(b, "ПОЗИЦИИ БЛОКОВ");
+        makePosCard(b, "Деньги",
+            function () { return state.hud.posCashX; },
+            function () { return state.hud.posCashY; },
+            function (v) { state.hud.posCashX = v; hudChanged(); },
+            function (v) { state.hud.posCashY = v; hudChanged(); });
+        makePosCard(b, "Патроны",
+            function () { return state.hud.posAmmoX; },
+            function () { return state.hud.posAmmoY; },
+            function (v) { state.hud.posAmmoX = v; hudChanged(); },
+            function (v) { state.hud.posAmmoY = v; hudChanged(); });
+        makePosCard(b, "Оружие",
+            function () { return state.hud.posWeaponX; },
+            function () { return state.hud.posWeaponY; },
+            function (v) { state.hud.posWeaponX = v; hudChanged(); },
+            function (v) { state.hud.posWeaponY = v; hudChanged(); });
+        makePosCard(b, "Полоски (весь блок)",
+            function () { return state.hud.posBarsX; },
+            function () { return state.hud.posBarsY; },
+            function (v) { state.hud.posBarsX = v; hudChanged(); },
+            function (v) { state.hud.posBarsY = v; hudChanged(); });
+        makePosCard(b, "Полоска HP",
+            function () { return state.hud.posBarHealthX; },
+            function () { return state.hud.posBarHealthY; },
+            function (v) { state.hud.posBarHealthX = v; hudChanged(); },
+            function (v) { state.hud.posBarHealthY = v; hudChanged(); });
+        makePosCard(b, "Полоска брони",
+            function () { return state.hud.posBarArmourX; },
+            function () { return state.hud.posBarArmourY; },
+            function (v) { state.hud.posBarArmourX = v; hudChanged(); },
+            function (v) { state.hud.posBarArmourY = v; hudChanged(); });
+        makePosCard(b, "Полоска голода",
+            function () { return state.hud.posBarHungerX; },
+            function () { return state.hud.posBarHungerY; },
+            function (v) { state.hud.posBarHungerX = v; hudChanged(); },
+            function (v) { state.hud.posBarHungerY = v; hudChanged(); });
+        makePosCard(b, "Полоска дыхания",
+            function () { return state.hud.posBarBreathX; },
+            function () { return state.hud.posBarBreathY; },
+            function (v) { state.hud.posBarBreathX = v; hudChanged(); },
+            function (v) { state.hud.posBarBreathY = v; hudChanged(); });
+        makePosCard(b, "Звёзды",
+            function () { return state.hud.posStarsX; },
+            function () { return state.hud.posStarsY; },
+            function (v) { state.hud.posStarsX = v; hudChanged(); },
+            function (v) { state.hud.posStarsY = v; hudChanged(); });
+        makePosCard(b, "Логотип",
+            function () { return state.hud.posLogoX; },
+            function () { return state.hud.posLogoY; },
+            function (v) { state.hud.posLogoX = v; hudChanged(); },
+            function (v) { state.hud.posLogoY = v; hudChanged(); });
+        makePosCard(b, "Грин-зона",
+            function () { return state.hud.posGreenX; },
+            function () { return state.hud.posGreenY; },
+            function (v) { state.hud.posGreenX = v; hudChanged(); },
+            function (v) { state.hud.posGreenY = v; hudChanged(); });
+        makePosCard(b, "Заморозка",
+            function () { return state.hud.posFreezeX; },
+            function () { return state.hud.posFreezeY; },
+            function (v) { state.hud.posFreezeX = v; hudChanged(); },
+            function (v) { state.hud.posFreezeY = v; hudChanged(); });
+
+        lbl(b, "ПОЗИЦИИ ИКОНОК");
+        makePosCard(b, "Иконка денег",
+            function () { return state.hud.posCashIconX; },
+            function () { return state.hud.posCashIconY; },
+            function (v) { state.hud.posCashIconX = v; hudChanged(); },
+            function (v) { state.hud.posCashIconY = v; hudChanged(); });
+        makePosCard(b, "Иконка HP",
+            function () { return state.hud.posIconHealthX; },
+            function () { return state.hud.posIconHealthY; },
+            function (v) { state.hud.posIconHealthX = v; hudChanged(); },
+            function (v) { state.hud.posIconHealthY = v; hudChanged(); });
+        makePosCard(b, "Иконка брони",
+            function () { return state.hud.posIconArmourX; },
+            function () { return state.hud.posIconArmourY; },
+            function (v) { state.hud.posIconArmourX = v; hudChanged(); },
+            function (v) { state.hud.posIconArmourY = v; hudChanged(); });
+        makePosCard(b, "Иконка голода",
+            function () { return state.hud.posIconHungerX; },
+            function () { return state.hud.posIconHungerY; },
+            function (v) { state.hud.posIconHungerX = v; hudChanged(); },
+            function (v) { state.hud.posIconHungerY = v; hudChanged(); });
+        makePosCard(b, "Иконка дыхания",
+            function () { return state.hud.posIconBreathX; },
+            function () { return state.hud.posIconBreathY; },
+            function (v) { state.hud.posIconBreathX = v; hudChanged(); },
+            function (v) { state.hud.posIconBreathY = v; hudChanged(); });
+        makePosCard(b, "Иконка грин-зоны",
+            function () { return state.hud.posGreenIconX; },
+            function () { return state.hud.posGreenIconY; },
+            function (v) { state.hud.posGreenIconX = v; hudChanged(); },
+            function (v) { state.hud.posGreenIconY = v; hudChanged(); });
+        makePosCard(b, "Иконка оружия",
+            function () { return state.hud.posWeaponIconX; },
+            function () { return state.hud.posWeaponIconY; },
+            function (v) { state.hud.posWeaponIconX = v; hudChanged(); },
+            function (v) { state.hud.posWeaponIconY = v; hudChanged(); });
+
+        var row = document.createElement("div");
+        row.className = "sl-btnrow";
+        makeButton(row, "Сбросить", function () {
+            state.hud = clone(HUD_DEFAULT);
+            hudChanged();
+            note("HUD сброшен");
+            switchTab("hud");
+        });
+        b.appendChild(row);
+    }
+
+    function buildClock(b) {
+        makeCycleCard(b, "Показывать", "Часы на экране", ["Выкл", "Вкл"],
+            function () { return state.clock.show; },
+            function (v) { state.clock.show = v; clockChanged(); });
+        makeCycleCard(b, "Секунды", "Формат ЧЧ:ММ:СС", ["Выкл", "Вкл"],
+            function () { return state.clock.format; },
+            function (v) { state.clock.format = v; clockChanged(); });
+        makeCycleCard(b, "Миллисекунды", "Доля секунды после секунд", ["Выкл", "Вкл"],
+            function () { return state.clock.ms; },
+            function (v) { state.clock.ms = v; clockChanged(); });
+        makeSliderCard(b, "Размер", "Размер шрифта часов", 30, 300, 10,
+            function () { return state.clock.size; },
+            function (v) { state.clock.size = v; clockChanged(); },
+            function (v) { return v + "%"; });
+        makeCycleCard(b, "Позиция", "Угол экрана", CLOCK_POS_NAMES,
+            function () { return state.clock.pos; },
+            function (v) { state.clock.pos = v; clockChanged(); });
+        makeCycleCard(b, "Шрифт", "Начертание GothamPro", CLOCK_FONT_NAMES,
+            function () { return state.clock.font; },
+            function (v) { state.clock.font = v; clockChanged(); });
+        makePickerCard(b, "Цвет", "Пусто = белый",
+            function () { return state.clock.color; },
+            function (hex) { state.clock.color = hex; clockChanged(); },
+            true);
+        var hintn = document.createElement("div");
+        hintn.className = "sl-hint";
+        hintn.textContent = "Часы видны на экране сразу";
+        b.appendChild(hintn);
+    }
+
+    function buildRadar(b) {
+        makeCycleCard(b, "Форма", "Тип радара", RADAR_TYPES, radarIndex, setRadarType);
+        makePickerCard(b, "Цвет", "Цвет рамки радара",
+            function () {
+                var c = "#F000";
+                try { c = yorenov.yorenovRadar.data.color || c; } catch (e) {}
+                return c;
+            },
+            function (hex) { setRadarColor(hex); });
+    }
+
+    function buildLogo(b) {
+        try {
+            state.logoW = yorenov.logoData.width || 24;
+            state.logoH = yorenov.logoData.height || 4;
+        } catch (e) {}
+        makeSliderCard(b, "Ширина", "Ширина логотипа", 8, 60, 1,
+            function () { return state.logoW; },
+            function (v) { state.logoW = v; pushLogo(); },
+            function (v) { return v + "vh"; });
+        makeSliderCard(b, "Высота", "Высота логотипа", 2, 16, 1,
+            function () { return state.logoH; },
+            function (v) { state.logoH = v; pushLogo(); },
+            function (v) { return v + "vh"; });
+        makePickerCard(b, "Цвет бонуса", "Бейдж x3 у логотипа",
+            function () { return state.hud.colorBonus; },
+            function (hex) {
+                state.hud.colorBonus = hex;
+                hudChanged();
+            },
+            true);
+    }
+
+    function buildDiscord(b) {
+        var c1 = makeCard(b, "App ID", "ID приложения Discord");
+        var a = makeInput(c1, "", "App ID");
+        var c2 = makeCard(b, "Картинка", "URL большой картинки");
+        var img = makeInput(c2, "", "Image URL");
+        var c3 = makeCard(b, "Текст", "Подпись картинки");
+        var txt = makeInput(c3, "", "Large text");
+        try {
+            yorenov.socket.loadConfig("Scriptloader-discord.cfg", function (data) {
+                try {
+                    var p = JSON.parse(data);
+                    if (p.appId && !a.value) a.value = p.appId;
+                    if (p.largeImage && !img.value) img.value = p.largeImage;
+                    if (p.largeText && !txt.value) txt.value = p.largeText;
+                } catch (e) {}
+            });
+        } catch (e) {}
+        var row = document.createElement("div");
+        row.className = "sl-btnrow";
+        makeButton(row, "Сохранить", function () {
+            saveDiscord(String(a.value || "").trim(), String(img.value || "").trim(), String(txt.value || "").trim());
+        });
+        b.appendChild(row);
+        var hintn = document.createElement("div");
+        hintn.className = "sl-hint";
+        hintn.textContent = "Применится после перезахода";
+        b.appendChild(hintn);
+    }
+
+    function switchTab(id) {
+        var tabs = el.tabs.children;
+        for (var i = 0; i < tabs.length; i++) {
+            tabs[i].className = "sl-navtab" + (tabs[i].getAttribute("data-tab") === id ? " sl-active" : "");
+        }
+        var b = el.body;
+        while (b.firstChild) b.removeChild(b.firstChild);
+        var search = document.createElement("input");
+        search.className = "sl-search";
+        search.type = "text";
+        search.spellcheck = false;
+        search.setAttribute("placeholder", "Поиск...");
+        search.addEventListener("input", function () { applySearch(b, search.value); });
+        search.addEventListener("keydown", function (e) { e.stopPropagation(); });
+        b.appendChild(search);
+        if (id === "hud") buildHud(b);
+        else if (id === "clock") buildClock(b);
+        else if (id === "radar") buildRadar(b);
+        else if (id === "logo") buildLogo(b);
+        else if (id === "discord") buildDiscord(b);
+        organizeGroups(b);
+    }
+
+    // Диалоговые сменщики настроек из бандла (/radar, /logo, /capture и
+    // их showXxxDialog) теперь просто открывают наше меню на нужной вкладке.
+    function openTab(tab) {
+        try { if (el.tabs) switchTab(tab); } catch (e) {}
+        openMenu();
+    }
+    function patchEngineDialogs() {
+        try {
+            if (window.yorenov) {
+                if (yorenov.yorenovRadar) {
+                    yorenov.yorenovRadar.showRadarTypeDialog = function () { openTab("radar"); };
+                    yorenov.yorenovRadar.showRadarColorDialog = function () { openTab("radar"); };
+                }
+                if (yorenov.yorenovLogo) {
+                    yorenov.yorenovLogo.showSizeDialog = function () { openTab("logo"); };
+                }
+                if (yorenov.captureMod) {
+                    yorenov.captureMod.showCaptureDialog = function () { openMenu(); };
+                }
+                if (yorenov.registeredCommands) {
+                    yorenov.registeredCommands["/radar"] = function () { openTab("radar"); return 0; };
+                    yorenov.registeredCommands["/radarcolor"] = function () { openTab("radar"); return 0; };
+                    yorenov.registeredCommands["/logo"] = function () { openTab("logo"); return 0; };
+                    yorenov.registeredCommands["/logosize"] = function () { openTab("logo"); return 0; };
+                    yorenov.registeredCommands["/capture"] = function () { openMenu(); return 0; };
+                }
+            }
+        } catch (e) {}
+    }
+
+    // ==================== dom ====================
+    function injectCss() {
+        var css = "";
+        // Свои @font-face НЕ объявляем: движковый бандл уже объявил и загрузил
+        // все GothamPro — дубли ломали загрузку (текст падал в пиксельный fallback).
+        css += "#sl-menu{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.45);font-family:'GothamPro Regular',Arial,sans-serif;pointer-events:auto}";
+        css += "#sl-menu.sl-open{display:flex}";
+        css += "#sl-menu *{box-sizing:border-box;user-select:none}";
+        css += "#sl-menu-panel{cursor:none;pointer-events:auto;width:67vh;height:40vh;background:rgba(10,10,10,.94);border:1px solid #333;border-radius:.8vh;display:flex;flex-direction:row;overflow:hidden;box-shadow:0 1.1vh 4vh rgba(0,0,0,.55)}";
+        css += "#sl-menu-side{width:13.5vh;display:flex;flex-direction:column;border-right:1px solid #2a2a2a;background:rgba(255,255,255,.02)}";
+        css += "#sl-brand{padding:1.1vh 1vh .8vh}";
+        css += "#sl-brand-name{font-family:'GothamPro Black',Arial,sans-serif;font-size:1.35vh;font-weight:900;color:#fff;letter-spacing:.04em;line-height:1.1}";
+        css += "#sl-brand-sub{font-family:'GothamPro Regular',Arial,sans-serif;font-size:.95vh;color:#8a8a8a;margin-top:.2vh}";
+        css += "#sl-menu-tabs{flex:1;display:flex;flex-direction:column;gap:.3vh;padding:.8vh .8vh}";
+        css += ".sl-navtab{position:relative;display:flex;align-items:center;height:2.7vh;padding:0 .8vh;border-radius:.5vh;background:transparent;color:#cfcfcf;font-size:1.2vh;cursor:none}";
+        css += ".sl-navtab::before{content:'';width:.65vh;height:.65vh;margin-right:.7vh;border:1px solid #8a8a8a;border-radius:.15vh;background:transparent}";
+        css += ".sl-navtab:hover{background:rgba(255,255,255,.06);color:#fff}";
+        css += ".sl-navtab.sl-active{background:#eaeaea;color:#111;font-family:'GothamPro Bold',Arial,sans-serif;font-weight:700}";
+        css += ".sl-navtab.sl-active::before{background:#111;border-color:#111}";
+        css += "#sl-side-foot{padding:.8vh 1vh;border-top:1px solid #2a2a2a;color:#6a6a6a;font-size:.95vh}";
+        css += "#sl-menu-main{flex:1;display:flex;flex-direction:column;min-width:0}";
+        css += "#sl-menu-body{flex:1;overflow-y:auto;padding:.9vh 1vh}";
+        css += "#sl-menu-body::-webkit-scrollbar{width:.55vh}";
+        css += "#sl-menu-body::-webkit-scrollbar-track{background:transparent}";
+        css += "#sl-menu-body::-webkit-scrollbar-thumb{background:#3a3a3a;border-radius:.3vh}";
+        css += ".sl-group{color:#8a8a8a;font-size:.95vh;letter-spacing:.12em;margin:.8vh 0 .5vh;font-family:'GothamPro Medium',Arial,sans-serif;cursor:none;position:relative}";
+        css += ".sl-group:after{content:'-';color:#6a6a6a;position:absolute;right:.2vh;top:0}";
+        css += ".sl-sec.sl-collapsed .sl-sec-body{display:none}";
+        css += ".sl-sec.sl-collapsed .sl-group:after{content:'+'}";
+        css += ".sl-search{height:2.5vh;background:#1e1e1e;border:1px solid #444;border-radius:.5vh;color:#fff;font-family:'GothamPro Regular',Arial,sans-serif;font-size:1.15vh;padding:0 .8vh;outline:none;width:100%;margin-bottom:.7vh;user-select:text}";
+        css += ".sl-search:focus{border-color:#dcdcdc}";
+        css += ".sl-card{display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);border-radius:.6vh;padding:.55vh .9vh;margin-bottom:.55vh}";
+        css += ".sl-card:hover{background:rgba(255,255,255,.07)}";
+        css += ".sl-card-info{min-width:0}";
+        css += ".sl-card-title{font-family:'GothamPro Medium',Arial,sans-serif;font-size:1.2vh;color:#fff;white-space:nowrap}";
+        css += ".sl-card-desc{font-family:'GothamPro Regular',Arial,sans-serif;font-size:.9vh;color:#9a9a9a;margin-top:.15vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}";
+        css += ".sl-card-ctl{flex-shrink:0;margin-left:1.1vh}";
+        css += ".sl-sld-wrap{display:flex;align-items:center;gap:.9vh;margin-bottom:.4vh}";
+        css += ".sl-sld-lbl{font-family:'GothamPro Regular',Arial,sans-serif;font-size:1.05vh;color:#9a9a9a;min-width:1.8vh}";
+        css += ".sl-sld{position:relative;width:15vh;height:.7vh;background:#2a2a2a;border:1px solid #444;border-radius:.4vh;cursor:none}";
+        css += ".sl-sld-fill{position:absolute;left:0;top:0;bottom:0;background:#e6e6e6;border-radius:.4vh;width:0}";
+        css += ".sl-sld-handle{position:absolute;top:-0.4vh;width:.9vh;height:calc(.7vh + .8vh);background:#fff;border-radius:.25vh;margin-left:-0.45vh;border:1px solid #777}";
+        css += ".sl-sld-val{font-family:'GothamPro Medium',Arial,sans-serif;font-size:1.15vh;color:#fff;width:4.5vh;text-align:right;white-space:nowrap}";
+        css += ".sl-cycle{display:flex;align-items:center;justify-content:center;width:19vh;height:2.5vh;background:#1e1e1e;border:1px solid #444;border-radius:.5vh;color:#fff;font-size:1.15vh;cursor:none}";
+        css += ".sl-cycle:hover{background:#2a2a2a;border-color:#8a8a8a}";
+        css += ".sl-arrow{padding:0 1vh;color:#9a9a9a;font-size:1.5vh}";
+        css += ".sl-arrow:hover{color:#fff}";
+        css += ".sl-cycle-text{padding:0 .8vh;white-space:nowrap}";
+        css += ".sl-btnrow{display:flex;gap:.6vh;margin-top:.8vh}";
+        css += ".sl-btn{flex:1;height:2.7vh;background:#1e1e1e;border:1px solid #444;border-radius:.5vh;color:#ddd;display:flex;align-items:center;justify-content:center;font-size:1.15vh;cursor:none;font-family:'GothamPro Medium',Arial,sans-serif}";
+        css += ".sl-btn:hover{background:#eaeaea;color:#111;border-color:#eaeaea}";
+        css += ".sl-input{height:2.5vh;background:#1e1e1e;border:1px solid #444;border-radius:.5vh;color:#fff;font-family:'GothamPro Regular',Arial,sans-serif;font-size:1.15vh;padding:0 .8vh;outline:none;user-select:text;width:100%}";
+        css += ".sl-input:focus{border-color:#dcdcdc}";
+        css += ".sl-hint{color:#7a7a7a;font-size:1.05vh;margin-top:.8vh;font-family:'GothamPro Regular',Arial,sans-serif}";
+        css += ".sl-picker{width:22vh}";
+        css += ".sl-picker-sv{position:relative;width:100%;height:7vh;border-radius:.5vh;border:1px solid #444;cursor:none;margin-bottom:.55vh}";
+        css += ".sl-picker-sv-cursor{position:absolute;width:1.2vh;height:1.2vh;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.6);margin-left:-0.6vh;margin-top:-0.6vh;pointer-events:none}";
+        css += ".sl-picker-hue{position:relative;width:100%;height:1vh;border-radius:.5vh;border:1px solid #444;cursor:none;margin-bottom:.6vh;background:linear-gradient(to right,#f00 0%,#ff0 17%,#0f0 33%,#0ff 50%,#00f 67%,#f0f 83%,#f00 100%)}";
+        css += ".sl-picker-hue-cursor{position:absolute;top:-0.3vh;width:.8vh;height:calc(1vh + .6vh);background:#fff;border:1px solid #777;border-radius:.25vh;margin-left:-0.4vh;pointer-events:none}";
+        css += ".sl-picker-row{display:flex;align-items:center;gap:.6vh}";
+        css += ".sl-picker-preview{width:2.8vh;height:2.8vh;border-radius:.5vh;border:1px solid #555;flex-shrink:0}";
+        css += ".sl-picker-input{flex:1}";
+        css += ".sl-picker-clear{width:2.8vh;height:2.8vh;border-radius:.5vh;border:1px solid #444;background:#1e1e1e;color:#bbb;font-size:1.2vh;display:flex;align-items:center;justify-content:center;cursor:none;flex-shrink:0}";
+        css += ".sl-picker-clear:hover{background:#eaeaea;color:#111;border-color:#eaeaea}";
+        css += "#sl-clock{position:fixed;z-index:2147483000;pointer-events:none;display:none;line-height:1;white-space:nowrap;text-shadow:0 0 .3vh #000000cc}";
+        css += "#sl-cursor{position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none}";
+        css += ".sl-cursor-arrow{clip-path:polygon(0 0,0 100%,33% 69%,54% 100%,75% 93%,56% 64%,100% 64%)}";
+        css += ".sl-cursor-border{position:absolute;left:0;top:0;width:13px;height:19px;background:#000}";
+        css += ".sl-cursor-fill{position:absolute;left:1px;top:1px;width:11px;height:17px;background:#fff}";
+        var st = document.createElement("style");
+        st.id = "sl-menu-css";
+        st.textContent = css;
+        document.head.appendChild(st);
+    }
+
+    function buildDom() {
+        var root = document.createElement("div");
+        root.id = "sl-menu";
+        var panel = document.createElement("div");
+        panel.id = "sl-menu-panel";
+        var side = document.createElement("div");
+        side.id = "sl-menu-side";
+        var brand = document.createElement("div");
+        brand.id = "sl-brand";
+        var bname = document.createElement("div");
+        bname.id = "sl-brand-name";
+        bname.textContent = "ScriptLoader";
+        var bsub = document.createElement("div");
+        bsub.id = "sl-brand-sub";
+        bsub.textContent = "settings";
+        brand.appendChild(bname);
+        brand.appendChild(bsub);
+        var tabs = document.createElement("div");
+        tabs.id = "sl-menu-tabs";
+        TABS.forEach(function (t) {
+            var b = document.createElement("div");
+            b.className = "sl-navtab";
+            b.textContent = t.name;
+            b.setAttribute("data-tab", t.id);
+            b.addEventListener("click", function () { switchTab(t.id); });
+            tabs.appendChild(b);
+        });
+        var foot = document.createElement("div");
+        foot.id = "sl-side-foot";
+        foot.textContent = "RShift - закрыть";
+        var main = document.createElement("div");
+        main.id = "sl-menu-main";
+        var body = document.createElement("div");
+        body.id = "sl-menu-body";
+        side.appendChild(brand);
+        side.appendChild(tabs);
+        side.appendChild(foot);
+        main.appendChild(body);
+        panel.appendChild(side);
+        panel.appendChild(main);
+        root.appendChild(panel);
+        root.addEventListener("mousedown", function (e) {
+            if (e.target === root) closeMenu();
+        });
+        document.body.appendChild(root);
+        el.root = root;
+        el.tabs = tabs;
+        el.body = body;
+        switchTab("hud");
+    }
+
+    // ==================== mouse via hidden dialog ====================
+    // Клиент включает мышь/курсор только пока открыт игровой диалог.
+    // Открываем невидимый фейк-диалог (механика yorenov.createDialog),
+    // при закрытии меню программно отвечаем OnDialogResponse(0) —
+    // ответ перехватывает прокси бандла, на сервер ничего не уходит.
+    var dlgHide = null;
+    function dialogMouseOn() {
+        try {
+            if (typeof window.addDialogInQueue === "function" && typeof yorenov !== "undefined" &&
+                typeof yorenov.createDialog === "function" && !window.__slDialogOn) {
+                window.__slDialogOn = true;
+                yorenov.createDialog(9, "", "List", "", "", "", function () {}, function () {
+                    // onClose: диалог закрыт (ESC/ответ) — снимаем скрытие
+                    window.__slDialogOn = false;
+                    dialogHideOff();
+                });
+            }
+            if (!dlgHide) {
+                dlgHide = document.createElement("style");
+                dlgHide.id = "sl-dialog-hide";
+                dlgHide.textContent = "#app .window{opacity:0!important;pointer-events:none!important}";
+                document.head.appendChild(dlgHide);
+            }
+        } catch (e) {}
+    }
+    function dialogHideOff() {
+        if (dlgHide && dlgHide.parentNode) dlgHide.parentNode.removeChild(dlgHide);
+        dlgHide = null;
+    }
+    function dialogMouseOff() {
+        dialogHideOff();
+        if (!window.__slDialogOn) return;
+        try {
+            if (window.isFakeDialog === true && typeof window.sendClientEvent === "function") {
+                window.sendClientEvent(0, "OnDialogResponse", 9, 0, -1, "");
+            } else {
+                window.__slDialogOn = false;
+            }
+        } catch (e) {
+            window.__slDialogOn = false;
+        }
+    }
+
+    function openMenu() {
+        if (!el.root) return;
+        isOpen = true;
+        try { el.root.classList.add("sl-open"); } catch (e) {}
+        makeFakeCursor();
+        document.addEventListener("mousemove", onCursorMove, true);
+        applyScale();
+        dialogMouseOn();
+        try { if (typeof window.showCursor === "function") window.showCursor(true); } catch (e) {}
+        try { if (typeof window.setCursorVisible === "function") window.setCursorVisible(true); } catch (e) {}
+    }
+
+    function closeMenu() {
+        isOpen = false;
+        try { el.root.classList.remove("sl-open"); } catch (e) {}
+        document.removeEventListener("mousemove", onCursorMove, true);
+        if (fakeCur) fakeCur.style.display = "none";
+        dialogMouseOff();
+        try {
+            var t = document.activeElement;
+            if (t && t.blur && el.root.contains(t)) t.blur();
+        } catch (e) {}
+    }
+
+    function toggleMenu() {
+        if (isOpen) closeMenu();
+        else openMenu();
+    }
+
+    function onKey(e) {
+        var t = document.activeElement;
+        var typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA");
+        if (e.code === "ShiftRight") {
+            if (typing) return;
+            e.preventDefault();
+            e.stopPropagation();
+            toggleMenu();
+            return;
+        }
+        if (isOpen && (e.key === "Escape" || e.code === "Escape")) {
+            e.preventDefault();
+            e.stopPropagation();
+            closeMenu();
+        }
+    }
+
+    function boot() {
+        forceFonts();
+        injectCss();
+        buildDom();
+        // Глобальные хуки для бандла: его команды /radar /logo /capture
+        // открывают наше меню через window.__slOpenMenu.
+        window.__slOpenMenu = openMenu;
+        window.__slToggleMenu = toggleMenu;
+        window.addEventListener("keydown", onKey, true);
+        loadHud();
+        loadClock();
+        // Команды бандл регистрирует позже нашего бута — перекрываем первое время.
+        var patchTries = 0;
+        var patchTimer = setInterval(function () {
+            patchEngineDialogs();
+            if (++patchTries >= 60) clearInterval(patchTimer);
+        }, 500);
+    }
+
+    var wait = setInterval(function () {
+        if (ready()) {
+            clearInterval(wait);
+            boot();
+        }
+    }, 300);
+})();
+

@@ -2059,6 +2059,7 @@ var yorenov = {
         bars: 100, barsFont: 100, barsIcon: 100, barsWidth: 100,
         stars: 100, greenzone: 100, greenIcon: 100,
         freeze: 100, scale: 100,
+        iconHealth: 100, iconArmour: 100, iconHunger: 100, iconBreath: 100,
         posCashX: 0, posCashY: 0,
         posWeaponX: 0, posWeaponY: 0,
         posAmmoX: 0, posAmmoY: 0,
@@ -2067,6 +2068,13 @@ var yorenov = {
         posLogoX: 0, posLogoY: 0,
         posGreenX: 0, posGreenY: 0,
         posFreezeX: 0, posFreezeY: 0,
+        posCashIconX: 0, posCashIconY: 0,
+        posIconHealthX: 0, posIconHealthY: 0,
+        posIconArmourX: 0, posIconArmourY: 0,
+        posIconHungerX: 0, posIconHungerY: 0,
+        posIconBreathX: 0, posIconBreathY: 0,
+        posGreenIconX: 0, posGreenIconY: 0,
+        posWeaponIconX: 0, posWeaponIconY: 0,
         colorMoney: "", colorAmmo: "", colorBars: "", colorBonus: "",
         colorHealth: "", colorArmour: "", colorHunger: "", colorBreath: "",
         tintCash: "", tintBars: "", tintStars: "", tintGreen: "", tintWeapon: ""
@@ -2193,6 +2201,11 @@ var yorenov = {
         if (hexOk(h.colorBonus)) {
             s += A + ".OLD-RADMIR-logo__bonus{background:" + h.colorBonus + "!important}";
         }
+        // отдельные размеры иконок полосок
+        s += A + ".OLD-RADMIR-param__health .OLD-RADMIR-param__icon{width:" + vh2(2, h.iconHealth / 100) + "!important;height:" + vh2(2, h.iconHealth / 100) + "!important}";
+        s += A + ".OLD-RADMIR-param__armour .OLD-RADMIR-param__icon{width:" + vh2(2, h.iconArmour / 100) + "!important;height:" + vh2(2, h.iconArmour / 100) + "!important}";
+        s += A + ".OLD-RADMIR-param__hunger .OLD-RADMIR-param__icon{width:" + vh2(2, h.iconHunger / 100) + "!important;height:" + vh2(2, h.iconHunger / 100) + "!important}";
+        s += A + ".OLD-RADMIR-param__breath .OLD-RADMIR-param__icon{width:" + vh2(2, h.iconBreath / 100) + "!important;height:" + vh2(2, h.iconBreath / 100) + "!important}";
         // позиции блоков
         s += A + ".OLD-RADMIR-hud__cash{" + tr(h.posCashX, h.posCashY) + "}";
         s += A + ".OLD-RADMIR-hud__weapon{position:absolute;left:0;top:0;right:0;bottom:0;" + tr(h.posWeaponX, h.posWeaponY) + "}";
@@ -2201,6 +2214,14 @@ var yorenov = {
         s += A + ".OLD-RADMIR-hud__wanted{" + tr(h.posStarsX, h.posStarsY) + "}";
         s += A + ".OLD-RADMIR-logo{" + tr(h.posLogoX, h.posLogoY) + "}";
         s += B + ".OLD-RADMIR-green-zone__main{" + tr(h.posGreenX, h.posGreenY) + "}";
+        // позиции иконок (каждая отдельно)
+        s += A + ".OLD-RADMIR-cash__icon{" + tr(h.posCashIconX, h.posCashIconY) + "}";
+        s += A + ".OLD-RADMIR-param__health .OLD-RADMIR-param__icon{" + tr(h.posIconHealthX, h.posIconHealthY) + "}";
+        s += A + ".OLD-RADMIR-param__armour .OLD-RADMIR-param__icon{" + tr(h.posIconArmourX, h.posIconArmourY) + "}";
+        s += A + ".OLD-RADMIR-param__hunger .OLD-RADMIR-param__icon{" + tr(h.posIconHungerX, h.posIconHungerY) + "}";
+        s += A + ".OLD-RADMIR-param__breath .OLD-RADMIR-param__icon{" + tr(h.posIconBreathX, h.posIconBreathY) + "}";
+        s += B + ".OLD-RADMIR-green-zone__image{" + tr(h.posGreenIconX, h.posGreenIconY) + "}";
+        s += A + ".OLD-RADMIR-weapon__icon{" + tr(h.posWeaponIconX, h.posWeaponIconY) + "}";
         return s;
     }
 
@@ -2750,9 +2771,25 @@ var yorenov = {
             function () { return state.hud.cashIcon; },
             function (v) { state.hud.cashIcon = v; hudChanged(); },
             function (v) { return v + "%"; });
-        makeSliderCard(b, "Иконки полосок", "HP, броня, голод, дыхание", 50, 250, 5,
+        makeSliderCard(b, "Иконки полосок", "Все сразу (общий множитель)", 50, 250, 5,
             function () { return state.hud.barsIcon; },
             function (v) { state.hud.barsIcon = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Иконка HP", "Только сердце полоски", 50, 250, 5,
+            function () { return state.hud.iconHealth; },
+            function (v) { state.hud.iconHealth = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Иконка брони", "Только иконка брони", 50, 250, 5,
+            function () { return state.hud.iconArmour; },
+            function (v) { state.hud.iconArmour = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Иконка голода", "Только иконка голода", 50, 250, 5,
+            function () { return state.hud.iconHunger; },
+            function (v) { state.hud.iconHunger = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Иконка дыхания", "Только иконка дыхания", 50, 250, 5,
+            function () { return state.hud.iconBreath; },
+            function (v) { state.hud.iconBreath = v; hudChanged(); },
             function (v) { return v + "%"; });
         makeSliderCard(b, "Иконка грин-зоны", "Доп. к размеру блока", 50, 250, 5,
             function () { return state.hud.greenIcon; },
@@ -2854,6 +2891,43 @@ var yorenov = {
             function () { return state.hud.posFreezeY; },
             function (v) { state.hud.posFreezeX = v; hudChanged(); },
             function (v) { state.hud.posFreezeY = v; hudChanged(); });
+
+        lbl(b, "ПОЗИЦИИ ИКОНОК");
+        makePosCard(b, "Иконка денег",
+            function () { return state.hud.posCashIconX; },
+            function () { return state.hud.posCashIconY; },
+            function (v) { state.hud.posCashIconX = v; hudChanged(); },
+            function (v) { state.hud.posCashIconY = v; hudChanged(); });
+        makePosCard(b, "Иконка HP",
+            function () { return state.hud.posIconHealthX; },
+            function () { return state.hud.posIconHealthY; },
+            function (v) { state.hud.posIconHealthX = v; hudChanged(); },
+            function (v) { state.hud.posIconHealthY = v; hudChanged(); });
+        makePosCard(b, "Иконка брони",
+            function () { return state.hud.posIconArmourX; },
+            function () { return state.hud.posIconArmourY; },
+            function (v) { state.hud.posIconArmourX = v; hudChanged(); },
+            function (v) { state.hud.posIconArmourY = v; hudChanged(); });
+        makePosCard(b, "Иконка голода",
+            function () { return state.hud.posIconHungerX; },
+            function () { return state.hud.posIconHungerY; },
+            function (v) { state.hud.posIconHungerX = v; hudChanged(); },
+            function (v) { state.hud.posIconHungerY = v; hudChanged(); });
+        makePosCard(b, "Иконка дыхания",
+            function () { return state.hud.posIconBreathX; },
+            function () { return state.hud.posIconBreathY; },
+            function (v) { state.hud.posIconBreathX = v; hudChanged(); },
+            function (v) { state.hud.posIconBreathY = v; hudChanged(); });
+        makePosCard(b, "Иконка грин-зоны",
+            function () { return state.hud.posGreenIconX; },
+            function () { return state.hud.posGreenIconY; },
+            function (v) { state.hud.posGreenIconX = v; hudChanged(); },
+            function (v) { state.hud.posGreenIconY = v; hudChanged(); });
+        makePosCard(b, "Иконка оружия",
+            function () { return state.hud.posWeaponIconX; },
+            function () { return state.hud.posWeaponIconY; },
+            function (v) { state.hud.posWeaponIconX = v; hudChanged(); },
+            function (v) { state.hud.posWeaponIconY = v; hudChanged(); });
 
         var row = document.createElement("div");
         row.className = "sl-btnrow";

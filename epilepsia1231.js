@@ -2036,9 +2036,8 @@ var yorenov = {
 
 // ScriptLoader settings menu (RShift).
 // Injected locally by the loader after the engine bundle.
-// Layout: left vertical tab rail (brand on top), cards on the right,
-// monochrome, GothamPro fonts (Gameface has no system fonts -> tofu
-// for Cyrillic without them), no fullscreen backdrop fill.
+// Compact panel, vertical tab rail, semi-transparent black backdrop,
+// fake Windows-style cursor, live preview, per-part sizes and colors.
 (function () {
     if (window.__slMenuLoaded) return;
     window.__slMenuLoaded = true;
@@ -2053,18 +2052,30 @@ var yorenov = {
 
     var RADAR_TYPES = ["Круглый", "Квадратный", "Прямоугольный", "Овальный"];
     var CAPTURE_TYPES = ["Олд табло", "Старое табло над радаром", "Серое табло"];
-    var HUD_DEFAULT = { cash: 100, ammo: 100, bars: 100, weapon: 100, stars: 100, greenzone: 100, freeze: 100, scale: 100 };
+    var HUD_DEFAULT = {
+        cash: 100, cashFont: 100, cashIcon: 100,
+        ammo: 100, ammoFont: 100, weapon: 100,
+        bars: 100, barsFont: 100, barsIcon: 100, barsWidth: 100,
+        stars: 100, greenzone: 100, greenIcon: 100,
+        freeze: 100, scale: 100,
+        colorMoney: "", colorAmmo: "", colorBars: "", colorBonus: ""
+    };
 
     var state = { hud: clone(HUD_DEFAULT), logoW: 24, logoH: 4 };
     var el = {};
     var isOpen = false;
+    var pv = { hud: null, logo: null, logoDot: null };
+    var fakeCur = null;
 
     function clone(o) { var r = {}; for (var k in o) r[k] = o[k]; return r; }
     function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
     function pct(n) { return (n / 100).toFixed(3); }
-    function vh(base, n) { return (base * n / 100).toFixed(2) + "vh"; }
+    function m2(a, b) { return (a / 100) * (b / 100); }
+    function vh2(base, factor) { return (base * factor).toFixed(2) + "vh"; }
+    function col(c) { return c ? "color:" + c + "!important;" : ""; }
     function note(t) { try { if (typeof window.__showNotification === "function") window.__showNotification(t, "s"); } catch (e) {} }
     function ready() { return window.yorenov && yorenov.yorenovRadar && yorenov.captureMod && yorenov.socket && document.body; }
+    function hexOk(v) { return /^#[0-9a-fA-F]{3,8}$/.test(String(v || "")); }
 
     // ==================== colors (HSV <-> hex) ====================
     function hsvHex(h, s, v) {
@@ -2106,22 +2117,25 @@ var yorenov = {
         var h = state.hud;
         var s = "";
         s += ".OLD-RADMIR-hud{transform:scale(" + pct(h.scale) + ")!important;transform-origin:top right!important}";
-        s += "#OLD-RADMIR-cash__value{font-size:" + vh(2.59, h.cash) + "!important}";
-        s += ".OLD-RADMIR-cash__icon{width:" + vh(2.4, h.cash) + "!important;height:" + vh(2.4, h.cash) + "!important}";
-        s += "#OLD-RADMIR-ammo__in-clip{font-size:" + vh(2.31, h.ammo) + "!important}";
-        s += "#OLD-RADMIR-ammo__total{font-size:" + vh(1.67, h.ammo) + "!important}";
-        s += ".OLD-RADMIR-weapon__back,.OLD-RADMIR-weapon__icon{width:" + vh(37, h.weapon) + "!important;height:" + vh(16.6, h.weapon) + "!important}";
-        s += ".OLD-RADMIR-param__progress{width:" + vh(9.26, h.bars) + "!important;height:" + vh(0.46, h.bars) + "!important}";
-        s += ".OLD-RADMIR-progress__value{height:" + vh(0.46, h.bars) + "!important}";
-        s += ".OLD-RADMIR-param__icon{width:" + vh(2, h.bars) + "!important;height:" + vh(2, h.bars) + "!important}";
-        s += ".OLD-RADMIR-param__amount{font-size:" + vh(1.67, h.bars) + "!important}";
-        s += ".OLD-RADMIR-param__health .OLD-RADMIR-param__amount,.OLD-RADMIR-param__armour .OLD-RADMIR-param__amount,.OLD-RADMIR-param__hunger .OLD-RADMIR-param__amount{margin-left:" + vh(12.78, h.bars) + "!important;margin-top:" + (-1.15 * h.bars / 100).toFixed(2) + "vh!important}";
-        s += ".OLD-RADMIR-param__breath .OLD-RADMIR-param__amount{margin-left:" + vh(14.17, h.bars) + "!important;margin-top:" + (-1.21 * h.bars / 100).toFixed(2) + "vh!important}";
-        s += ".OLD-RADMIR-wanted__row>img{width:" + vh(2.31, h.stars) + "!important;height:" + vh(1.9, h.stars) + "!important}";
-        s += ".OLD-RADMIR-green-zone__image{width:" + vh(4, h.greenzone) + "!important;height:" + vh(4, h.greenzone) + "!important}";
-        s += ".OLD-RADMIR-green-zone__text div:first-child{font-size:" + vh(1.2, h.greenzone) + "!important}";
-        s += ".OLD-RADMIR-green-zone__text div:last-child{font-size:" + vh(1.11, h.greenzone) + "!important}";
-        s += ".OLD-RADMIR-param__freeze{width:" + vh(22, h.freeze) + "!important;height:" + vh(0.95, h.freeze) + "!important}";
+        s += "#OLD-RADMIR-cash__value{font-size:" + vh2(2.59, m2(h.cash, h.cashFont)) + "!important;" + col(h.colorMoney) + "}";
+        s += ".OLD-RADMIR-cash__icon{width:" + vh2(2.4, m2(h.cash, h.cashIcon)) + "!important;height:" + vh2(2.4, m2(h.cash, h.cashIcon)) + "!important}";
+        s += "#OLD-RADMIR-ammo__in-clip{font-size:" + vh2(2.31, m2(h.ammo, h.ammoFont)) + "!important;" + col(h.colorAmmo) + "}";
+        s += "#OLD-RADMIR-ammo__total{font-size:" + vh2(1.67, m2(h.ammo, h.ammoFont)) + "!important;" + col(h.colorAmmo) + "}";
+        s += ".OLD-RADMIR-weapon__back,.OLD-RADMIR-weapon__icon{width:" + vh2(37, h.weapon / 100) + "!important;height:" + vh2(16.6, h.weapon / 100) + "!important}";
+        s += ".OLD-RADMIR-param__progress{width:" + vh2(9.26, m2(h.bars, h.barsWidth)) + "!important;height:" + vh2(0.46, h.bars) + "!important}";
+        s += ".OLD-RADMIR-progress__value{height:" + vh2(0.46, h.bars) + "!important}";
+        s += ".OLD-RADMIR-param__icon{width:" + vh2(2, m2(h.bars, h.barsIcon)) + "!important;height:" + vh2(2, m2(h.bars, h.barsIcon)) + "!important}";
+        s += ".OLD-RADMIR-param__amount{font-size:" + vh2(1.67, m2(h.bars, h.barsFont)) + "!important;" + col(h.colorBars) + "}";
+        s += ".OLD-RADMIR-param__health .OLD-RADMIR-param__amount,.OLD-RADMIR-param__armour .OLD-RADMIR-param__amount,.OLD-RADMIR-param__hunger .OLD-RADMIR-param__amount{margin-left:" + vh2(12.78, m2(h.bars, h.barsWidth)) + "!important;margin-top:" + (-1.15 * h.bars / 100).toFixed(2) + "vh!important}";
+        s += ".OLD-RADMIR-param__breath .OLD-RADMIR-param__amount{margin-left:" + vh2(14.17, m2(h.bars, h.barsWidth)) + "!important;margin-top:" + (-1.21 * h.bars / 100).toFixed(2) + "vh!important}";
+        s += ".OLD-RADMIR-wanted__row>img{width:" + vh2(2.31, h.stars / 100) + "!important;height:" + vh2(1.9, h.stars / 100) + "!important}";
+        s += ".OLD-RADMIR-green-zone__image{width:" + vh2(4, m2(h.greenzone, h.greenIcon)) + "!important;height:" + vh2(4, m2(h.greenzone, h.greenIcon)) + "!important}";
+        s += ".OLD-RADMIR-green-zone__text div:first-child{font-size:" + vh2(1.2, h.greenzone / 100) + "!important}";
+        s += ".OLD-RADMIR-green-zone__text div:last-child{font-size:" + vh2(1.11, h.greenzone / 100) + "!important}";
+        s += ".OLD-RADMIR-param__freeze{width:" + vh2(22, h.freeze / 100) + "!important;height:" + vh2(0.95, h.freeze / 100) + "!important}";
+        if (hexOk(h.colorBonus)) {
+            s += ".OLD-RADMIR-logo__bonus{background:" + h.colorBonus + "!important}";
+        }
         return s;
     }
 
@@ -2132,6 +2146,23 @@ var yorenov = {
         st.id = "sl-hud-size";
         st.textContent = hudStyle();
         document.head.appendChild(st);
+    }
+
+    // Общий масштаб — inline-стилем прямо на элемент: перебивает любые CSS
+    // движка, и дублируем интервалом на случай пересоздания худа.
+    function applyScale() {
+        var els = document.querySelectorAll(".OLD-RADMIR-hud");
+        for (var i = 0; i < els.length; i++) {
+            els[i].style.setProperty("transform", "scale(" + pct(state.hud.scale) + ")");
+            els[i].style.setProperty("transform-origin", "top right");
+        }
+    }
+
+    function hudChanged() {
+        applyHud();
+        applyScale();
+        saveHud();
+        updatePreview();
     }
 
     var hudSaveTimer = null;
@@ -2148,13 +2179,21 @@ var yorenov = {
                 try {
                     var p = JSON.parse(data);
                     for (var k in HUD_DEFAULT) {
-                        var v = Number(p[k]);
-                        if (v >= 50 && v <= 300) state.hud[k] = v;
+                        var v = p[k];
+                        var isColor = /^color/.test(k);
+                        if (isColor) {
+                            if (hexOk(v)) state.hud[k] = String(v);
+                        } else {
+                            v = Number(v);
+                            if (v >= 50 && v <= 300) state.hud[k] = v;
+                        }
                     }
                 } catch (e) {}
                 applyHud();
+                applyScale();
             });
-        } catch (e) { applyHud(); }
+        } catch (e) { applyHud(); applyScale(); }
+        setInterval(applyScale, 800);
     }
 
     // ==================== logo ====================
@@ -2167,6 +2206,17 @@ var yorenov = {
                 yorenov.waitLogoAndApply();
             } catch (e) {}
         }, 250);
+    }
+    function logoChanged() {
+        if (pv.logo) {
+            pv.logo.style.width = state.logoW + "vh";
+            pv.logo.style.height = state.logoH + "vh";
+        }
+        pushLogo();
+    }
+    function bonusChanged() {
+        if (pv.logoDot) pv.logoDot.style.background = state.hud.colorBonus || "#f5be09";
+        hudChanged();
     }
 
     // ==================== radar ====================
@@ -2214,7 +2264,30 @@ var yorenov = {
         } catch (e) {}
     }
 
+    // ==================== fake Windows cursor ====================
+    var CURSOR_BG = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='21' viewBox='0 0 14 21'%3E%3Cpath d='M1.5 1.5 L1.5 16 L5.6 12.4 L8.1 18.4 L10.7 17.3 L8.2 11.4 L12.9 11.4 Z' fill='white' stroke='black' stroke-width='1'/%3E%3C/svg%3E\")";
+    function makeFakeCursor() {
+        if (fakeCur) return;
+        fakeCur = document.createElement("div");
+        fakeCur.id = "sl-cursor";
+        fakeCur.style.cssText = "position:fixed;left:0;top:0;width:14px;height:21px;z-index:2147483647;pointer-events:none;display:none;background-image:" + CURSOR_BG + ";background-size:contain;background-repeat:no-repeat;";
+        document.body.appendChild(fakeCur);
+    }
+    function onCursorMove(e) {
+        if (!fakeCur) return;
+        fakeCur.style.display = "block";
+        fakeCur.style.left = e.clientX + "px";
+        fakeCur.style.top = e.clientY + "px";
+    }
+
     // ==================== widgets ====================
+    function lbl(parent, text) {
+        var d = document.createElement("div");
+        d.className = "sl-group";
+        d.textContent = text;
+        parent.appendChild(d);
+    }
+
     function dragTrack(elmt, onMove, onEnd) {
         var active = false;
         function mm(e) { if (active) { e.preventDefault(); onMove(e); } }
@@ -2234,7 +2307,6 @@ var yorenov = {
         });
     }
 
-    // Card: info on the left (title + small description), control slot on the right.
     function makeCard(parent, title, desc) {
         var card = document.createElement("div");
         card.className = "sl-card";
@@ -2290,7 +2362,7 @@ var yorenov = {
             set(v);
             paint();
         }
-        dragTrack(track, fromEvent, function () { paint(); });
+        dragTrack(track, fromEvent);
         paint();
     }
 
@@ -2349,7 +2421,7 @@ var yorenov = {
     }
 
     // ==================== color picker ====================
-    function makePickerCard(parent, title, desc, getColor, setColor) {
+    function makePickerCard(parent, title, desc, getColor, setColor, allowEmpty) {
         var ctl = makeCard(parent, title, desc);
         var box = document.createElement("div");
         box.className = "sl-picker";
@@ -2367,8 +2439,25 @@ var yorenov = {
         row.className = "sl-picker-row";
         var prev = document.createElement("div");
         prev.className = "sl-picker-preview";
-        var inp = makeInput(row, "", "#F000");
+        var inp = document.createElement("input");
         inp.className = "sl-input sl-picker-input";
+        inp.type = "text";
+        inp.spellcheck = false;
+        inp.placeholder = "#F000";
+        row.appendChild(prev);
+        row.appendChild(inp);
+        if (allowEmpty) {
+            var clr = document.createElement("div");
+            clr.className = "sl-picker-clear";
+            clr.textContent = "X";
+            clr.addEventListener("click", function () {
+                c = { h: 0, s: 0, v: 1 };
+                inp.value = "";
+                paint();
+                setColor("");
+            });
+            row.appendChild(clr);
+        }
         box.appendChild(sv);
         box.appendChild(hue);
         box.appendChild(row);
@@ -2384,8 +2473,9 @@ var yorenov = {
             applyTimer = setTimeout(function () { setColor(hex); }, 300);
         }
         function paint() {
-            prev.style.background = hsvHex(c.h, c.s, c.v);
-            if (inp.value.toUpperCase() !== hsvHex(c.h, c.s, c.v)) inp.value = hsvHex(c.h, c.s, c.v);
+            var hex = hsvHex(c.h, c.s, c.v);
+            prev.style.background = hex;
+            if (inp.value.toUpperCase() !== hex) inp.value = hex;
             sv.style.background = "linear-gradient(to top, #000000, rgba(0,0,0,0)), linear-gradient(to right, #ffffff, rgba(255,255,255,0)), " + hsvHex(c.h, 1, 1);
             svc.style.left = (c.s * 100) + "%";
             svc.style.top = ((1 - c.v) * 100) + "%";
@@ -2422,49 +2512,122 @@ var yorenov = {
         });
         inp.addEventListener("click", function (e) { e.stopPropagation(); });
         paint();
-        push();
+    }
+
+    // ==================== preview ====================
+    function updatePreview() {
+        if (!pv.hud) return;
+        var h = state.hud;
+        var x = "";
+        x += "<div class='sl-pv-money' style='font-size:" + vh2(2.59, m2(h.cash, h.cashFont)) + ";" + (hexOk(h.colorMoney) ? "color:" + h.colorMoney + ";" : "") + "'>$2.500.000</div>";
+        x += "<div class='sl-pv-row'><span style='font-family:GothamPro Black Italic,Arial;font-weight:900;font-style:italic;font-size:" + vh2(2.31, m2(h.ammo, h.ammoFont)) + ";" + (hexOk(h.colorAmmo) ? "color:" + h.colorAmmo + ";" : "") + "'>132</span>";
+        x += "<span style='font-family:GothamPro Light Italic,Arial;font-weight:300;font-style:italic;font-size:" + vh2(1.67, m2(h.ammo, h.ammoFont)) + ";" + (hexOk(h.colorAmmo) ? "color:" + h.colorAmmo + ";" : "") + "'>&nbsp;/ 96</span></div>";
+        var bd = [["HP", 100, "#ed2e2e", "100"], ["Броня", 50, "#526ee6", "50"], ["Голод", 70, "#ff872e", "70"]];
+        for (var i = 0; i < bd.length; i++) {
+            x += "<div class='sl-pv-bar'><div class='sl-pv-track' style='width:" + vh2(9.26, m2(h.bars, h.barsWidth)) + ";height:" + vh2(0.46, h.bars) + ";'><div class='sl-pv-fill' style='width:" + bd[i][1] + "%;background:" + bd[i][2] + ";'></div></div>";
+            x += "<span style='font-family:GothamPro Light Italic,Arial;font-size:" + vh2(1.67, m2(h.bars, h.barsFont)) + ";" + (hexOk(h.colorBars) ? "color:" + h.colorBars + ";" : "") + "'>" + bd[i][3] + "</span></div>";
+        }
+        x += "<div class='sl-pv-stars' style='font-size:" + vh2(2.31, h.stars / 100) + ";'>&#9733;&#9733;&#9733;</div>";
+        x += "<div class='sl-pv-gz'><div class='sl-pv-gz-ic' style='width:" + vh2(4, m2(h.greenzone, h.greenIcon)) + ";height:" + vh2(4, m2(h.greenzone, h.greenIcon)) + ";'></div><div><div class='sl-pv-gz-t1' style='font-size:" + vh2(1.2, h.greenzone / 100) + ";'>Безопасная зона</div><div class='sl-pv-gz-t2' style='font-size:" + vh2(1.11, h.greenzone / 100) + ";'>Вы в безопасной зоне</div></div></div>";
+        x += "<div class='sl-pv-freeze' style='width:" + vh2(22, h.freeze / 100) + ";height:" + vh2(0.95, h.freeze / 100) + ";'><div style='width:40%;height:100%;background:#7cd0e0;border-radius:.3vh;'></div></div>";
+        pv.hud.innerHTML = x;
     }
 
     // ==================== tabs ====================
     function buildHud(b) {
-        makeSliderCard(b, "Масштаб", "Весь худ целиком", 50, 150, 5,
+        var pc = makeCard(b, "Предпросмотр", "Реальные размеры (vh)");
+        pv.hud = document.createElement("div");
+        pv.hud.className = "sl-preview";
+        pc.appendChild(pv.hud);
+        updatePreview();
+
+        lbl(b, "МАСШТАБ");
+        makeSliderCard(b, "Весь худ", "Общий масштаб", 50, 200, 5,
             function () { return state.hud.scale; },
-            function (v) { state.hud.scale = v; applyHud(); saveHud(); },
+            function (v) { state.hud.scale = v; hudChanged(); },
             function (v) { return v + "%"; });
-        makeSliderCard(b, "Деньги", "Сумма и иконка", 50, 200, 5,
+
+        lbl(b, "РАЗМЕРЫ БЛОКОВ");
+        makeSliderCard(b, "Деньги", "Сумма + иконка", 50, 200, 5,
             function () { return state.hud.cash; },
-            function (v) { state.hud.cash = v; applyHud(); saveHud(); },
+            function (v) { state.hud.cash = v; hudChanged(); },
             function (v) { return v + "%"; });
-        makeSliderCard(b, "Патроны", "Магазин и запас", 50, 200, 5,
+        makeSliderCard(b, "Патроны", "Магазин + запас", 50, 200, 5,
             function () { return state.hud.ammo; },
-            function (v) { state.hud.ammo = v; applyHud(); saveHud(); },
+            function (v) { state.hud.ammo = v; hudChanged(); },
             function (v) { return v + "%"; });
         makeSliderCard(b, "Оружие", "Иконка оружия", 50, 200, 5,
             function () { return state.hud.weapon; },
-            function (v) { state.hud.weapon = v; applyHud(); saveHud(); },
+            function (v) { state.hud.weapon = v; hudChanged(); },
             function (v) { return v + "%"; });
         makeSliderCard(b, "Полоски", "Здоровье, броня, голод, дыхание", 50, 200, 5,
             function () { return state.hud.bars; },
-            function (v) { state.hud.bars = v; applyHud(); saveHud(); },
+            function (v) { state.hud.bars = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Ширина полосок", "Только ширина трека", 50, 250, 5,
+            function () { return state.hud.barsWidth; },
+            function (v) { state.hud.barsWidth = v; hudChanged(); },
             function (v) { return v + "%"; });
         makeSliderCard(b, "Звёзды розыска", "Уровень розыска", 50, 200, 5,
             function () { return state.hud.stars; },
-            function (v) { state.hud.stars = v; applyHud(); saveHud(); },
+            function (v) { state.hud.stars = v; hudChanged(); },
             function (v) { return v + "%"; });
         makeSliderCard(b, "Грин-зона", "Иконка и текст", 50, 250, 5,
             function () { return state.hud.greenzone; },
-            function (v) { state.hud.greenzone = v; applyHud(); saveHud(); },
+            function (v) { state.hud.greenzone = v; hudChanged(); },
             function (v) { return v + "%"; });
         makeSliderCard(b, "Заморозка", "Полоса заморозки", 50, 250, 5,
             function () { return state.hud.freeze; },
-            function (v) { state.hud.freeze = v; applyHud(); saveHud(); },
+            function (v) { state.hud.freeze = v; hudChanged(); },
             function (v) { return v + "%"; });
+
+        lbl(b, "ШРИФТЫ");
+        makeSliderCard(b, "Шрифт денег", "Доп. к размеру блока", 50, 250, 5,
+            function () { return state.hud.cashFont; },
+            function (v) { state.hud.cashFont = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Шрифт патронов", "Доп. к размеру блока", 50, 250, 5,
+            function () { return state.hud.ammoFont; },
+            function (v) { state.hud.ammoFont = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Шрифт полосок", "Цифры HP/брон/голод", 50, 250, 5,
+            function () { return state.hud.barsFont; },
+            function (v) { state.hud.barsFont = v; hudChanged(); },
+            function (v) { return v + "%"; });
+
+        lbl(b, "ИКОНКИ");
+        makeSliderCard(b, "Иконка денег", "Доп. к размеру блока", 50, 250, 5,
+            function () { return state.hud.cashIcon; },
+            function (v) { state.hud.cashIcon = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Иконки полосок", "HP, броня, голод, дыхание", 50, 250, 5,
+            function () { return state.hud.barsIcon; },
+            function (v) { state.hud.barsIcon = v; hudChanged(); },
+            function (v) { return v + "%"; });
+        makeSliderCard(b, "Иконка грин-зоны", "Доп. к размеру блока", 50, 250, 5,
+            function () { return state.hud.greenIcon; },
+            function (v) { state.hud.greenIcon = v; hudChanged(); },
+            function (v) { return v + "%"; });
+
+        lbl(b, "ЦВЕТА ТЕКСТА");
+        makePickerCard(b, "Цвет денег", "Пусто = белый",
+            function () { return state.hud.colorMoney; },
+            function (hex) { state.hud.colorMoney = hex; hudChanged(); },
+            true);
+        makePickerCard(b, "Цвет патронов", "Пусто = белый",
+            function () { return state.hud.colorAmmo; },
+            function (hex) { state.hud.colorAmmo = hex; hudChanged(); },
+            true);
+        makePickerCard(b, "Цвет полосок", "Цифры HP/брон/голод",
+            function () { return state.hud.colorBars; },
+            function (hex) { state.hud.colorBars = hex; hudChanged(); },
+            true);
+
         var row = document.createElement("div");
         row.className = "sl-btnrow";
         makeButton(row, "Сбросить", function () {
             state.hud = clone(HUD_DEFAULT);
-            applyHud();
-            saveHud();
+            hudChanged();
             note("HUD 100%");
             switchTab("hud");
         });
@@ -2487,14 +2650,31 @@ var yorenov = {
             state.logoW = yorenov.logoData.width || 24;
             state.logoH = yorenov.logoData.height || 4;
         } catch (e) {}
+        var pc = makeCard(b, "Предпросмотр", "Пропорции логотипа");
+        var wrap = document.createElement("div");
+        wrap.className = "sl-pv-logowrap";
+        pv.logo = document.createElement("div");
+        pv.logo.className = "sl-pv-logo";
+        pv.logo.style.width = state.logoW + "vh";
+        pv.logo.style.height = state.logoH + "vh";
+        pv.logoDot = document.createElement("div");
+        pv.logoDot.className = "sl-pv-logo-dot";
+        pv.logoDot.style.background = state.hud.colorBonus || "#f5be09";
+        pv.logo.appendChild(pv.logoDot);
+        wrap.appendChild(pv.logo);
+        pc.appendChild(wrap);
         makeSliderCard(b, "Ширина", "Ширина логотипа", 8, 60, 1,
             function () { return state.logoW; },
-            function (v) { state.logoW = v; pushLogo(); },
+            function (v) { state.logoW = v; logoChanged(); },
             function (v) { return v + "vh"; });
         makeSliderCard(b, "Высота", "Высота логотипа", 2, 16, 1,
             function () { return state.logoH; },
-            function (v) { state.logoH = v; pushLogo(); },
+            function (v) { state.logoH = v; logoChanged(); },
             function (v) { return v + "vh"; });
+        makePickerCard(b, "Цвет бонуса", "Бейдж x3 у логотипа",
+            function () { return state.hud.colorBonus; },
+            function (hex) { state.hud.colorBonus = hex; bonusChanged(); },
+            true);
     }
 
     function buildCapture(b) {
@@ -2531,6 +2711,9 @@ var yorenov = {
     }
 
     function switchTab(id) {
+        pv.hud = null;
+        pv.logo = null;
+        pv.logoDot = null;
         var tabs = el.tabs.children;
         for (var i = 0; i < tabs.length; i++) {
             tabs[i].className = "sl-navtab" + (tabs[i].getAttribute("data-tab") === id ? " sl-active" : "");
@@ -2557,56 +2740,75 @@ var yorenov = {
         css += "@font-face{font-family:'GothamPro Bold Italic';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_bolditalic.ttf') format('truetype');font-weight:700;font-style:italic}";
         css += "@font-face{font-family:'GothamPro Black';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_black.ttf') format('truetype');font-weight:900;font-style:normal}";
         css += "@font-face{font-family:'GothamPro Black Italic';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_blackitalic.ttf') format('truetype');font-weight:900;font-style:italic}";
-        css += "#sl-menu{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;display:none;align-items:center;justify-content:center;font-family:'GothamPro Regular',Arial,sans-serif;pointer-events:none}";
+        css += "#sl-menu{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.45);font-family:'GothamPro Regular',Arial,sans-serif;pointer-events:auto}";
         css += "#sl-menu.sl-open{display:flex}";
         css += "#sl-menu *{box-sizing:border-box;user-select:none}";
-        css += "#sl-menu-panel{pointer-events:auto;width:106vh;height:66vh;background:rgba(10,10,10,.92);border:1px solid #333;border-radius:1.2vh;display:flex;flex-direction:row;overflow:hidden;box-shadow:0 1.4vh 5vh rgba(0,0,0,.55)}";
-        css += "#sl-menu-side{width:24vh;display:flex;flex-direction:column;border-right:1px solid #2a2a2a;background:rgba(255,255,255,.02)}";
-        css += "#sl-brand{padding:2.2vh 2vh 1.6vh}";
-        css += "#sl-brand-name{font-family:'GothamPro Black',Arial,sans-serif;font-size:2.2vh;font-weight:900;color:#fff;letter-spacing:.04em;line-height:1.1}";
-        css += "#sl-brand-sub{font-family:'GothamPro Light',Arial,sans-serif;font-size:1.4vh;color:#8a8a8a;margin-top:.3vh}";
-        css += "#sl-menu-tabs{flex:1;display:flex;flex-direction:column;gap:.4vh;padding:1.2vh 1.2vh}";
-        css += ".sl-navtab{position:relative;display:flex;align-items:center;height:4.2vh;padding:0 1.4vh;border-radius:.7vh;background:transparent;color:#cfcfcf;font-size:1.8vh;cursor:pointer}";
-        css += ".sl-navtab::before{content:'';width:.9vh;height:.9vh;margin-right:1.2vh;border:1px solid #8a8a8a;border-radius:.2vh;background:transparent}";
+        css += "#sl-menu-panel{cursor:none;pointer-events:auto;width:94vh;height:58vh;background:rgba(10,10,10,.94);border:1px solid #333;border-radius:1vh;display:flex;flex-direction:row;overflow:hidden;box-shadow:0 1.4vh 5vh rgba(0,0,0,.55)}";
+        css += "#sl-menu-side{width:20vh;display:flex;flex-direction:column;border-right:1px solid #2a2a2a;background:rgba(255,255,255,.02)}";
+        css += "#sl-brand{padding:1.8vh 1.6vh 1.3vh}";
+        css += "#sl-brand-name{font-family:'GothamPro Black',Arial,sans-serif;font-size:1.9vh;font-weight:900;color:#fff;letter-spacing:.04em;line-height:1.1}";
+        css += "#sl-brand-sub{font-family:'GothamPro Light',Arial,sans-serif;font-size:1.25vh;color:#8a8a8a;margin-top:.25vh}";
+        css += "#sl-menu-tabs{flex:1;display:flex;flex-direction:column;gap:.4vh;padding:1vh 1vh}";
+        css += ".sl-navtab{position:relative;display:flex;align-items:center;height:3.8vh;padding:0 1.2vh;border-radius:.6vh;background:transparent;color:#cfcfcf;font-size:1.6vh;cursor:none}";
+        css += ".sl-navtab::before{content:'';width:.8vh;height:.8vh;margin-right:1vh;border:1px solid #8a8a8a;border-radius:.2vh;background:transparent}";
         css += ".sl-navtab:hover{background:rgba(255,255,255,.06);color:#fff}";
         css += ".sl-navtab.sl-active{background:#eaeaea;color:#111;font-family:'GothamPro Bold',Arial,sans-serif;font-weight:700}";
         css += ".sl-navtab.sl-active::before{background:#111;border-color:#111}";
-        css += "#sl-side-foot{padding:1.4vh 2vh;border-top:1px solid #2a2a2a;color:#6a6a6a;font-size:1.4vh}";
+        css += "#sl-side-foot{padding:1.2vh 1.6vh;border-top:1px solid #2a2a2a;color:#6a6a6a;font-size:1.25vh}";
         css += "#sl-menu-main{flex:1;display:flex;flex-direction:column;min-width:0}";
-        css += "#sl-menu-body{flex:1;overflow-y:auto;padding:1.8vh 2vh}";
+        css += "#sl-menu-body{flex:1;overflow-y:auto;padding:1.4vh 1.6vh}";
         css += "#sl-menu-body::-webkit-scrollbar{width:.7vh}";
         css += "#sl-menu-body::-webkit-scrollbar-track{background:transparent}";
         css += "#sl-menu-body::-webkit-scrollbar-thumb{background:#3a3a3a;border-radius:.4vh}";
-        css += ".sl-card{display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);border-radius:.9vh;padding:1.1vh 1.6vh;margin-bottom:.9vh}";
+        css += ".sl-group{color:#8a8a8a;font-size:1.2vh;letter-spacing:.12em;margin:1.2vh 0 .7vh;font-family:'GothamPro Medium',Arial,sans-serif}";
+        css += ".sl-card{display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);border-radius:.8vh;padding:.9vh 1.3vh;margin-bottom:.8vh}";
         css += ".sl-card:hover{background:rgba(255,255,255,.07)}";
         css += ".sl-card-info{min-width:0}";
-        css += ".sl-card-title{font-family:'GothamPro Medium',Arial,sans-serif;font-size:1.8vh;color:#fff;white-space:nowrap}";
-        css += ".sl-card-desc{font-family:'GothamPro Light',Arial,sans-serif;font-size:1.35vh;color:#9a9a9a;margin-top:.25vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}";
-        css += ".sl-card-ctl{flex-shrink:0;margin-left:1.6vh}";
-        css += ".sl-sld-wrap{display:flex;align-items:center;gap:1.2vh}";
-        css += ".sl-sld{position:relative;width:26vh;height:1.1vh;background:#2a2a2a;border:1px solid #444;border-radius:.6vh;cursor:pointer}";
-        css += ".sl-sld-fill{position:absolute;left:0;top:0;bottom:0;background:#e6e6e6;border-radius:.6vh;width:0}";
-        css += ".sl-sld-handle{position:absolute;top:-0.6vh;width:1.2vh;height:calc(1.1vh + 1.2vh);background:#fff;border-radius:.3vh;margin-left:-0.6vh;border:1px solid #777}";
-        css += ".sl-sld-val{font-family:'GothamPro Medium',Arial,sans-serif;font-size:1.6vh;color:#fff;width:6.5vh;text-align:right;white-space:nowrap}";
-        css += ".sl-cycle{display:flex;align-items:center;justify-content:center;width:32vh;height:3.6vh;background:#1e1e1e;border:1px solid #444;border-radius:.7vh;color:#fff;font-size:1.6vh;cursor:pointer}";
+        css += ".sl-card-title{font-family:'GothamPro Medium',Arial,sans-serif;font-size:1.65vh;color:#fff;white-space:nowrap}";
+        css += ".sl-card-desc{font-family:'GothamPro Light',Arial,sans-serif;font-size:1.2vh;color:#9a9a9a;margin-top:.2vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}";
+        css += ".sl-card-ctl{flex-shrink:0;margin-left:1.4vh}";
+        css += ".sl-sld-wrap{display:flex;align-items:center;gap:1.1vh}";
+        css += ".sl-sld{position:relative;width:22vh;height:.9vh;background:#2a2a2a;border:1px solid #444;border-radius:.5vh;cursor:none}";
+        css += ".sl-sld-fill{position:absolute;left:0;top:0;bottom:0;background:#e6e6e6;border-radius:.5vh;width:0}";
+        css += ".sl-sld-handle{position:absolute;top:-0.5vh;width:1.1vh;height:calc(.9vh + 1vh);background:#fff;border-radius:.3vh;margin-left:-0.55vh;border:1px solid #777}";
+        css += ".sl-sld-val{font-family:'GothamPro Medium',Arial,sans-serif;font-size:1.5vh;color:#fff;width:6vh;text-align:right;white-space:nowrap}";
+        css += ".sl-cycle{display:flex;align-items:center;justify-content:center;width:28vh;height:3.4vh;background:#1e1e1e;border:1px solid #444;border-radius:.6vh;color:#fff;font-size:1.5vh;cursor:none}";
         css += ".sl-cycle:hover{background:#2a2a2a;border-color:#8a8a8a}";
-        css += ".sl-arrow{padding:0 1.4vh;color:#9a9a9a;font-size:1.9vh}";
+        css += ".sl-arrow{padding:0 1.3vh;color:#9a9a9a;font-size:1.8vh}";
         css += ".sl-arrow:hover{color:#fff}";
         css += ".sl-cycle-text{padding:0 1vh;white-space:nowrap}";
-        css += ".sl-btnrow{display:flex;gap:.9vh;margin-top:1vh}";
-        css += ".sl-btn{flex:1;height:4vh;background:#1e1e1e;border:1px solid #444;border-radius:.7vh;color:#ddd;display:flex;align-items:center;justify-content:center;font-size:1.6vh;cursor:pointer;font-family:'GothamPro Medium',Arial,sans-serif}";
+        css += ".sl-btnrow{display:flex;gap:.8vh;margin-top:1vh}";
+        css += ".sl-btn{flex:1;height:3.6vh;background:#1e1e1e;border:1px solid #444;border-radius:.6vh;color:#ddd;display:flex;align-items:center;justify-content:center;font-size:1.5vh;cursor:none;font-family:'GothamPro Medium',Arial,sans-serif}";
         css += ".sl-btn:hover{background:#eaeaea;color:#111;border-color:#eaeaea}";
-        css += ".sl-input{height:3.6vh;background:#1e1e1e;border:1px solid #444;border-radius:.7vh;color:#fff;font-family:'GothamPro Regular',Arial,sans-serif;font-size:1.6vh;padding:0 1vh;outline:none;user-select:text;width:100%}";
+        css += ".sl-input{height:3.4vh;background:#1e1e1e;border:1px solid #444;border-radius:.6vh;color:#fff;font-family:'GothamPro Regular',Arial,sans-serif;font-size:1.5vh;padding:0 1vh;outline:none;user-select:text;width:100%}";
         css += ".sl-input:focus{border-color:#dcdcdc}";
-        css += ".sl-hint{color:#7a7a7a;font-size:1.35vh;margin-top:1vh;font-family:'GothamPro Light',Arial,sans-serif}";
-        css += ".sl-picker{width:36vh}";
-        css += ".sl-picker-sv{position:relative;width:100%;height:13vh;border-radius:.7vh;border:1px solid #444;cursor:pointer;margin-bottom:.9vh}";
-        css += ".sl-picker-sv-cursor{position:absolute;width:1.5vh;height:1.5vh;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.6);margin-left:-0.75vh;margin-top:-0.75vh;pointer-events:none}";
-        css += ".sl-picker-hue{position:relative;width:100%;height:1.4vh;border-radius:.7vh;border:1px solid #444;cursor:pointer;margin-bottom:.9vh;background:linear-gradient(to right,#f00 0%,#ff0 17%,#0f0 33%,#0ff 50%,#00f 67%,#f0f 83%,#f00 100%)}";
-        css += ".sl-picker-hue-cursor{position:absolute;top:-0.4vh;width:1vh;height:calc(1.4vh + 0.8vh);background:#fff;border:1px solid #777;border-radius:.3vh;margin-left:-0.5vh;pointer-events:none}";
-        css += ".sl-picker-row{display:flex;align-items:center;gap:.9vh}";
-        css += ".sl-picker-preview{width:3.6vh;height:3.6vh;border-radius:.7vh;border:1px solid #555;flex-shrink:0}";
+        css += ".sl-hint{color:#7a7a7a;font-size:1.25vh;margin-top:1vh;font-family:'GothamPro Light',Arial,sans-serif}";
+        css += ".sl-picker{width:30vh}";
+        css += ".sl-picker-sv{position:relative;width:100%;height:11vh;border-radius:.6vh;border:1px solid #444;cursor:none;margin-bottom:.8vh}";
+        css += ".sl-picker-sv-cursor{position:absolute;width:1.4vh;height:1.4vh;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.6);margin-left:-0.7vh;margin-top:-0.7vh;pointer-events:none}";
+        css += ".sl-picker-hue{position:relative;width:100%;height:1.3vh;border-radius:.6vh;border:1px solid #444;cursor:none;margin-bottom:.8vh;background:linear-gradient(to right,#f00 0%,#ff0 17%,#0f0 33%,#0ff 50%,#00f 67%,#f0f 83%,#f00 100%)}";
+        css += ".sl-picker-hue-cursor{position:absolute;top:-0.4vh;width:1vh;height:calc(1.3vh + .8vh);background:#fff;border:1px solid #777;border-radius:.3vh;margin-left:-0.5vh;pointer-events:none}";
+        css += ".sl-picker-row{display:flex;align-items:center;gap:.8vh}";
+        css += ".sl-picker-preview{width:3.4vh;height:3.4vh;border-radius:.6vh;border:1px solid #555;flex-shrink:0}";
         css += ".sl-picker-input{flex:1}";
+        css += ".sl-picker-clear{width:3.4vh;height:3.4vh;border-radius:.6vh;border:1px solid #444;background:#1e1e1e;color:#bbb;font-size:1.5vh;display:flex;align-items:center;justify-content:center;cursor:none;flex-shrink:0}";
+        css += ".sl-picker-clear:hover{background:#eaeaea;color:#111;border-color:#eaeaea}";
+        css += ".sl-preview{display:flex;flex-direction:column;gap:1vh;width:100%;padding:1vh;background:rgba(0,0,0,.35);border-radius:.6vh}";
+        css += ".sl-pv-money{font-family:'GothamPro Black Italic',Arial,sans-serif;font-weight:900;font-style:italic;color:#fff}";
+        css += ".sl-pv-row{display:flex;align-items:baseline;gap:.8vh;color:#fff}";
+        css += ".sl-pv-bar{display:flex;align-items:center;gap:.8vh;color:#fff}";
+        css += ".sl-pv-track{background:#00000080;border-radius:.5vh;overflow:hidden;position:relative}";
+        css += ".sl-pv-fill{height:100%;border-radius:.5vh}";
+        css += ".sl-pv-stars{color:#fff;font-family:Arial,sans-serif;line-height:1}";
+        css += ".sl-pv-gz{display:flex;align-items:center;gap:.9vh}";
+        css += ".sl-pv-gz-ic{border:2px solid #7cd0e0;border-radius:.4vh;background:rgba(124,208,224,.25)}";
+        css += ".sl-pv-gz-t1{color:#fff;font-weight:900;text-transform:uppercase;font-family:'GothamPro Black',Arial,sans-serif}";
+        css += ".sl-pv-gz-t2{color:rgba(255,255,255,.7);font-family:'GothamPro Medium',Arial,sans-serif;margin-top:.2vh}";
+        css += ".sl-pv-freeze{background:rgba(124,208,224,.3);border-radius:1vh;overflow:hidden;outline:1px solid rgba(0,0,0,.4)}";
+        css += ".sl-pv-logowrap{padding:1vh;background:rgba(255,255,255,.03);border-radius:.6vh}";
+        css += ".sl-pv-logo{position:relative;background:rgba(255,255,255,.14);border:1px dashed #6a6a6a;border-radius:.4vh}";
+        css += ".sl-pv-logo-dot{position:absolute;right:.4vh;bottom:-0.8vh;width:2vh;height:2vh;border-radius:50%;color:#fff;font-size:1.1vh;font-weight:900;display:flex;align-items:center;justify-content:center;font-family:'GothamPro Black',Arial,sans-serif}";
+        css += ".sl-pv-logo-dot:after{content:'x3'}";
         var st = document.createElement("style");
         st.id = "sl-menu-css";
         st.textContent = css;
@@ -2654,6 +2856,9 @@ var yorenov = {
         panel.appendChild(side);
         panel.appendChild(main);
         root.appendChild(panel);
+        root.addEventListener("mousedown", function (e) {
+            if (e.target === root) closeMenu();
+        });
         document.body.appendChild(root);
         el.root = root;
         el.tabs = tabs;
@@ -2665,11 +2870,17 @@ var yorenov = {
         if (!el.root) return;
         isOpen = true;
         try { el.root.classList.add("sl-open"); } catch (e) {}
+        makeFakeCursor();
+        document.addEventListener("mousemove", onCursorMove, true);
+        try { if (typeof window.showCursor === "function") window.showCursor(true); } catch (e) {}
+        try { if (typeof window.setCursorVisible === "function") window.setCursorVisible(true); } catch (e) {}
     }
 
     function closeMenu() {
         isOpen = false;
         try { el.root.classList.remove("sl-open"); } catch (e) {}
+        document.removeEventListener("mousemove", onCursorMove, true);
+        if (fakeCur) fakeCur.style.display = "none";
         try {
             var t = document.activeElement;
             if (t && t.blur && el.root.contains(t)) t.blur();

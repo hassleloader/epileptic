@@ -2036,8 +2036,8 @@ var yorenov = {
 
 // ScriptLoader settings menu (RShift).
 // Injected locally by the loader after the engine bundle.
-// Compact panel, vertical tab rail, semi-transparent black backdrop,
-// fake Windows-style cursor, live preview, per-part sizes and colors.
+// Mouse/cursor: opens a hidden game dialog via yorenov.createDialog while
+// the menu is open (the client enables mouse only during dialogs).
 (function () {
     if (window.__slMenuLoaded) return;
     window.__slMenuLoaded = true;
@@ -2059,7 +2059,17 @@ var yorenov = {
         bars: 100, barsFont: 100, barsIcon: 100, barsWidth: 100,
         stars: 100, greenzone: 100, greenIcon: 100,
         freeze: 100, scale: 100,
-        colorMoney: "", colorAmmo: "", colorBars: "", colorBonus: ""
+        posCashX: 0, posCashY: 0,
+        posWeaponX: 0, posWeaponY: 0,
+        posAmmoX: 0, posAmmoY: 0,
+        posBarsX: 0, posBarsY: 0,
+        posStarsX: 0, posStarsY: 0,
+        posLogoX: 0, posLogoY: 0,
+        posGreenX: 0, posGreenY: 0,
+        posFreezeX: 0, posFreezeY: 0,
+        colorMoney: "", colorAmmo: "", colorBars: "", colorBonus: "",
+        colorHealth: "", colorArmour: "", colorHunger: "", colorBreath: "",
+        tintCash: "", tintBars: "", tintStars: "", tintGreen: "", tintWeapon: ""
     };
     var CLOCK_DEFAULT = { show: 1, format: 1, ms: 0, font: 0, size: 100, pos: 1, color: "" };
     var CLOCK_FONT_NAMES = ["Regular", "Medium", "Bold", "Black", "Black Italic"];
@@ -2083,7 +2093,6 @@ var yorenov = {
     var state = { hud: clone(HUD_DEFAULT), clock: clone(CLOCK_DEFAULT), logoW: 24, logoH: 4 };
     var el = {};
     var isOpen = false;
-    var pv = { hud: null, logo: null, logoDot: null };
     var fakeCur = null;
 
     function clone(o) { var r = {}; for (var k in o) r[k] = o[k]; return r; }
@@ -2092,6 +2101,7 @@ var yorenov = {
     function m2(a, b) { return (a / 100) * (b / 100); }
     function vh2(base, factor) { return (base * factor).toFixed(2) + "vh"; }
     function col(c) { return c ? "color:" + c + "!important;" : ""; }
+    function tr(x, y) { return "transform:translate(" + Number(x).toFixed(1) + "vh," + Number(y).toFixed(1) + "vh)!important;"; }
     function note(t) { try { if (typeof window.__showNotification === "function") window.__showNotification(t, "s"); } catch (e) {} }
     function ready() { return window.yorenov && yorenov.yorenovRadar && yorenov.captureMod && yorenov.socket && document.body; }
     function hexOk(v) { return /^#[0-9a-fA-F]{3,8}$/.test(String(v || "")); }
@@ -2131,7 +2141,16 @@ var yorenov = {
         return { h: h, s: mx === 0 ? 0 : d / mx, v: mx };
     }
 
-    // ==================== HUD sizes ====================
+    // Тинт белых иконок через CSS-фильтр (пустой цвет = без тинта).
+    function tintCss(hex) {
+        if (!hexOk(hex)) return "";
+        var c = hexHsv(hex);
+        var sat = Math.round(60 + c.s * 240);
+        var bri = Math.max(0.25, Math.min(1.35, c.v * 1.1)).toFixed(2);
+        return "filter:sepia(1) saturate(" + sat + "%) hue-rotate(" + Math.round(c.h) + "deg) brightness(" + bri + ")!important;";
+    }
+
+    // ==================== HUD sizes / positions / colors ====================
     function hudStyle() {
         var h = state.hud;
         // Специфичность выше стилей бандла: их правила вида
@@ -2141,25 +2160,47 @@ var yorenov = {
         var B = ".OLD-RADMIR-hud-Container .OLD-RADMIR ";
         var s = "";
         s += ".OLD-RADMIR-hud{transform:scale(" + pct(h.scale) + ")!important;transform-origin:top right!important}";
+        // деньги
         s += A + "#OLD-RADMIR-cash__value{font-size:" + vh2(2.59, m2(h.cash, h.cashFont)) + "!important;" + col(h.colorMoney) + "}";
-        s += A + ".OLD-RADMIR-cash__icon{width:" + vh2(2.4, m2(h.cash, h.cashIcon)) + "!important;height:" + vh2(2.4, m2(h.cash, h.cashIcon)) + "!important}";
+        s += A + ".OLD-RADMIR-cash__icon{width:" + vh2(2.4, m2(h.cash, h.cashIcon)) + "!important;height:" + vh2(2.4, m2(h.cash, h.cashIcon)) + "!important;" + tintCss(h.tintCash) + "}";
+        // патроны
         s += A + "#OLD-RADMIR-ammo__in-clip{font-size:" + vh2(2.31, m2(h.ammo, h.ammoFont)) + "!important;" + col(h.colorAmmo) + "}";
         s += A + "#OLD-RADMIR-ammo__total{font-size:" + vh2(1.67, m2(h.ammo, h.ammoFont)) + "!important;" + col(h.colorAmmo) + "}";
+        // оружие
         s += A + ".OLD-RADMIR-weapon__back," + A + ".OLD-RADMIR-weapon__icon{width:" + vh2(37, h.weapon / 100) + "!important;height:" + vh2(16.6, h.weapon / 100) + "!important}";
+        if (hexOk(h.tintWeapon)) s += A + ".OLD-RADMIR-weapon__icon{" + tintCss(h.tintWeapon) + "}";
+        // полоски
         s += A + ".OLD-RADMIR-param__progress{width:" + vh2(9.26, m2(h.bars, h.barsWidth)) + "!important;height:" + vh2(0.46, h.bars / 100) + "!important}";
         s += A + ".OLD-RADMIR-progress__value{height:" + vh2(0.46, h.bars / 100) + "!important}";
-        s += A + ".OLD-RADMIR-param__icon{width:" + vh2(2, m2(h.bars, h.barsIcon)) + "!important;height:" + vh2(2, m2(h.bars, h.barsIcon)) + "!important}";
+        s += A + ".OLD-RADMIR-param__icon{width:" + vh2(2, m2(h.bars, h.barsIcon)) + "!important;height:" + vh2(2, m2(h.bars, h.barsIcon)) + "!important;" + tintCss(h.tintBars) + "}";
         s += A + ".OLD-RADMIR-param__amount{font-size:" + vh2(1.67, m2(h.bars, h.barsFont)) + "!important;" + col(h.colorBars) + "}";
         s += A + ".OLD-RADMIR-param__health .OLD-RADMIR-param__amount," + A + ".OLD-RADMIR-param__armour .OLD-RADMIR-param__amount," + A + ".OLD-RADMIR-param__hunger .OLD-RADMIR-param__amount{margin-left:" + vh2(12.78, m2(h.bars, h.barsWidth)) + "!important;margin-top:" + (-1.15 * h.bars / 100).toFixed(2) + "vh!important}";
         s += A + ".OLD-RADMIR-param__breath .OLD-RADMIR-param__amount{margin-left:" + vh2(14.17, m2(h.bars, h.barsWidth)) + "!important;margin-top:" + (-1.21 * h.bars / 100).toFixed(2) + "vh!important}";
-        s += A + ".OLD-RADMIR-wanted__row>img{width:" + vh2(2.31, h.stars / 100) + "!important;height:" + vh2(1.9, h.stars / 100) + "!important}";
-        s += B + ".OLD-RADMIR-green-zone__image{width:" + vh2(4, m2(h.greenzone, h.greenIcon)) + "!important;height:" + vh2(4, m2(h.greenzone, h.greenIcon)) + "!important}";
+        // цвета заливок прогресс-баров (пусто = стандартные)
+        if (hexOk(h.colorHealth)) s += A + ".OLD-RADMIR-param__health .OLD-RADMIR-progress__value{background-color:" + h.colorHealth + "!important}";
+        if (hexOk(h.colorArmour)) s += A + ".OLD-RADMIR-param__armour .OLD-RADMIR-progress__value{background-color:" + h.colorArmour + "!important}";
+        if (hexOk(h.colorHunger)) s += A + ".OLD-RADMIR-param__hunger .OLD-RADMIR-progress__value{background-color:" + h.colorHunger + "!important}";
+        if (hexOk(h.colorBreath)) s += A + ".OLD-RADMIR-param__breath .OLD-RADMIR-progress__value{background-color:" + h.colorBreath + "!important}";
+        // звёзды
+        s += A + ".OLD-RADMIR-wanted__row>img{width:" + vh2(2.31, h.stars / 100) + "!important;height:" + vh2(1.9, h.stars / 100) + "!important;" + tintCss(h.tintStars) + "}";
+        // грин-зона
+        s += B + ".OLD-RADMIR-green-zone__image{width:" + vh2(4, m2(h.greenzone, h.greenIcon)) + "!important;height:" + vh2(4, m2(h.greenzone, h.greenIcon)) + "!important;" + tintCss(h.tintGreen) + "}";
         s += B + ".OLD-RADMIR-green-zone__text div:first-child{font-size:" + vh2(1.2, h.greenzone / 100) + "!important}";
         s += B + ".OLD-RADMIR-green-zone__text div:last-child{font-size:" + vh2(1.11, h.greenzone / 100) + "!important}";
-        s += B + ".OLD-RADMIR-param__freeze{width:" + vh2(22, h.freeze / 100) + "!important;height:" + vh2(0.95, h.freeze / 100) + "!important}";
+        // заморозка (базовый translateY(100%) сохраняем)
+        s += B + ".OLD-RADMIR-param__freeze{transform:translateY(100%) translate(" + Number(h.posFreezeX).toFixed(1) + "vh," + Number(h.posFreezeY).toFixed(1) + "vh)!important;width:" + vh2(22, h.freeze / 100) + "!important;height:" + vh2(0.95, h.freeze / 100) + "!important}";
+        // бонус-бейдж
         if (hexOk(h.colorBonus)) {
             s += A + ".OLD-RADMIR-logo__bonus{background:" + h.colorBonus + "!important}";
         }
+        // позиции блоков
+        s += A + ".OLD-RADMIR-hud__cash{" + tr(h.posCashX, h.posCashY) + "}";
+        s += A + ".OLD-RADMIR-hud__weapon{position:absolute;left:0;top:0;right:0;bottom:0;" + tr(h.posWeaponX, h.posWeaponY) + "}";
+        s += A + ".OLD-RADMIR-weapon__ammo{" + tr(h.posAmmoX, h.posAmmoY) + "}";
+        s += A + ".OLD-RADMIR-hud__params{" + tr(h.posBarsX, h.posBarsY) + "}";
+        s += A + ".OLD-RADMIR-hud__wanted{" + tr(h.posStarsX, h.posStarsY) + "}";
+        s += A + ".OLD-RADMIR-logo{" + tr(h.posLogoX, h.posLogoY) + "}";
+        s += B + ".OLD-RADMIR-green-zone__main{" + tr(h.posGreenX, h.posGreenY) + "}";
         return s;
     }
 
@@ -2186,7 +2227,6 @@ var yorenov = {
         applyHud();
         applyScale();
         saveHud();
-        updatePreview();
     }
 
     var hudSaveTimer = null;
@@ -2204,9 +2244,11 @@ var yorenov = {
                     var p = JSON.parse(data);
                     for (var k in HUD_DEFAULT) {
                         var v = p[k];
-                        var isColor = /^color/.test(k);
-                        if (isColor) {
+                        if (/^color/.test(k) || /^tint/.test(k)) {
                             if (hexOk(v)) state.hud[k] = String(v);
+                        } else if (/^pos/.test(k)) {
+                            v = Number(v);
+                            if (v >= -30 && v <= 30) state.hud[k] = v;
                         } else {
                             v = Number(v);
                             if (v >= 50 && v <= 300) state.hud[k] = v;
@@ -2231,15 +2273,7 @@ var yorenov = {
             } catch (e) {}
         }, 250);
     }
-    function logoChanged() {
-        if (pv.logo) {
-            pv.logo.style.width = state.logoW + "vh";
-            pv.logo.style.height = state.logoH + "vh";
-        }
-        pushLogo();
-    }
     function bonusChanged() {
-        if (pv.logoDot) pv.logoDot.style.background = state.hud.colorBonus || "#f5be09";
         hudChanged();
     }
 
@@ -2453,10 +2487,15 @@ var yorenov = {
         return ctl;
     }
 
-    function makeSliderCard(parent, title, desc, min, max, step, get, set, fmt) {
-        var ctl = makeCard(parent, title, desc);
+    function makeSliderRow(parent, label, min, max, step, get, set, fmt) {
         var wrap = document.createElement("div");
         wrap.className = "sl-sld-wrap";
+        if (label) {
+            var lab = document.createElement("div");
+            lab.className = "sl-sld-lbl";
+            lab.textContent = label;
+            wrap.appendChild(lab);
+        }
         var track = document.createElement("div");
         track.className = "sl-sld";
         var fill = document.createElement("div");
@@ -2469,7 +2508,7 @@ var yorenov = {
         val.className = "sl-sld-val";
         wrap.appendChild(track);
         wrap.appendChild(val);
-        ctl.appendChild(wrap);
+        parent.appendChild(wrap);
         function paint() {
             var v = get();
             var p = clamp((v - min) / (max - min), 0, 1);
@@ -2487,6 +2526,19 @@ var yorenov = {
         }
         dragTrack(track, fromEvent);
         paint();
+    }
+
+    function makeSliderCard(parent, title, desc, min, max, step, get, set, fmt) {
+        var ctl = makeCard(parent, title, desc);
+        makeSliderRow(ctl, "", min, max, step, get, set, fmt);
+    }
+
+    // Карточка позиции элемента: два слайдера X/Y (смещение в vh).
+    function makePosCard(parent, title, gx, gy, sx, sy) {
+        var ctl = makeCard(parent, title, "Смещение X / Y, vh");
+        function f(v) { return (v > 0 ? "+" : "") + Number(v).toFixed(1); }
+        makeSliderRow(ctl, "X", -30, 30, 0.5, gx, sx, f);
+        makeSliderRow(ctl, "Y", -30, 30, 0.5, gy, sy, f);
     }
 
     function makeCycleCard(parent, title, desc, options, getIndex, setIndex) {
@@ -2637,37 +2689,8 @@ var yorenov = {
         paint();
     }
 
-    // ==================== preview ====================
-    function updatePreview() {
-        if (!pv.hud) return;
-        var h = state.hud;
-        var x = "";
-        x += "<div class='sl-pv-money' style='font-size:" + vh2(2.59, m2(h.cash, h.cashFont)) + ";" + (hexOk(h.colorMoney) ? "color:" + h.colorMoney + ";" : "") + "'>$2.500.000</div>";
-        x += "<div class='sl-pv-row'><span style='font-family:GothamPro Black Italic,Arial;font-weight:900;font-style:italic;font-size:" + vh2(2.31, m2(h.ammo, h.ammoFont)) + ";" + (hexOk(h.colorAmmo) ? "color:" + h.colorAmmo + ";" : "") + "'>132</span>";
-        x += "<span style='font-family:GothamPro Light Italic,Arial;font-weight:300;font-style:italic;font-size:" + vh2(1.67, m2(h.ammo, h.ammoFont)) + ";" + (hexOk(h.colorAmmo) ? "color:" + h.colorAmmo + ";" : "") + "'>&nbsp;/ 96</span></div>";
-        var bd = [["HP", 100, "#ed2e2e", "100"], ["Броня", 50, "#526ee6", "50"], ["Голод", 70, "#ff872e", "70"]];
-        for (var i = 0; i < bd.length; i++) {
-            x += "<div class='sl-pv-bar'><span class='sl-pv-lbl'>" + bd[i][0] + "</span><div class='sl-pv-track' style='width:" + vh2(9.26, m2(h.bars, h.barsWidth)) + ";height:" + vh2(0.46, h.bars / 100) + ";'><div class='sl-pv-fill' style='width:" + bd[i][1] + "%;background:" + bd[i][2] + ";'></div></div>";
-            x += "<span style='font-family:GothamPro Light Italic,Arial;font-size:" + vh2(1.67, m2(h.bars, h.barsFont)) + ";" + (hexOk(h.colorBars) ? "color:" + h.colorBars + ";" : "") + "'>" + bd[i][3] + "</span></div>";
-        }
-        x += "<div class='sl-pv-row'>";
-        for (var si = 0; si < 3; si++) {
-            x += "<div style='width:" + vh2(2.31, h.stars / 100) + ";height:" + vh2(1.9, h.stars / 100) + ";background:#fff;display:inline-block;margin-right:.5vh;border-radius:1px;'></div>";
-        }
-        x += "</div>";
-        x += "<div class='sl-pv-gz'><div class='sl-pv-gz-ic' style='width:" + vh2(4, m2(h.greenzone, h.greenIcon)) + ";height:" + vh2(4, m2(h.greenzone, h.greenIcon)) + ";'></div><div><div class='sl-pv-gz-t1' style='font-size:" + vh2(1.2, h.greenzone / 100) + ";'>Безопасная зона</div><div class='sl-pv-gz-t2' style='font-size:" + vh2(1.11, h.greenzone / 100) + ";'>Вы в безопасной зоне</div></div></div>";
-        x += "<div class='sl-pv-freeze' style='width:" + vh2(22, h.freeze / 100) + ";height:" + vh2(0.95, h.freeze / 100) + ";'><div style='width:40%;height:100%;background:#7cd0e0;border-radius:.3vh;'></div></div>";
-        pv.hud.innerHTML = x;
-    }
-
     // ==================== tabs ====================
     function buildHud(b) {
-        var pc = makeCard(b, "Предпросмотр", "Реальные размеры (vh)");
-        pv.hud = document.createElement("div");
-        pv.hud.className = "sl-preview";
-        pc.appendChild(pv.hud);
-        updatePreview();
-
         lbl(b, "МАСШТАБ");
         makeSliderCard(b, "Весь худ", "Общий масштаб", 50, 200, 5,
             function () { return state.hud.scale; },
@@ -2722,7 +2745,7 @@ var yorenov = {
             function (v) { state.hud.barsFont = v; hudChanged(); },
             function (v) { return v + "%"; });
 
-        lbl(b, "ИКОНКИ");
+        lbl(b, "ИКОНКИ (РАЗМЕР)");
         makeSliderCard(b, "Иконка денег", "Доп. к размеру блока", 50, 250, 5,
             function () { return state.hud.cashIcon; },
             function (v) { state.hud.cashIcon = v; hudChanged(); },
@@ -2735,6 +2758,28 @@ var yorenov = {
             function () { return state.hud.greenIcon; },
             function (v) { state.hud.greenIcon = v; hudChanged(); },
             function (v) { return v + "%"; });
+
+        lbl(b, "ТИНТ ИКОНОК");
+        makePickerCard(b, "Тинт денег", "Пусто = без тинта",
+            function () { return state.hud.tintCash; },
+            function (hex) { state.hud.tintCash = hex; hudChanged(); },
+            true);
+        makePickerCard(b, "Тинт полосок", "Иконки HP/брон/голод/дыхание",
+            function () { return state.hud.tintBars; },
+            function (hex) { state.hud.tintBars = hex; hudChanged(); },
+            true);
+        makePickerCard(b, "Тинт звёзд", "Звёзды розыска",
+            function () { return state.hud.tintStars; },
+            function (hex) { state.hud.tintStars = hex; hudChanged(); },
+            true);
+        makePickerCard(b, "Тинт грин-зоны", "Иконка зоны",
+            function () { return state.hud.tintGreen; },
+            function (hex) { state.hud.tintGreen = hex; hudChanged(); },
+            true);
+        makePickerCard(b, "Тинт оружия", "Иконка оружия",
+            function () { return state.hud.tintWeapon; },
+            function (hex) { state.hud.tintWeapon = hex; hudChanged(); },
+            true);
 
         lbl(b, "ЦВЕТА ТЕКСТА");
         makePickerCard(b, "Цвет денег", "Пусто = белый",
@@ -2750,12 +2795,72 @@ var yorenov = {
             function (hex) { state.hud.colorBars = hex; hudChanged(); },
             true);
 
+        lbl(b, "ЦВЕТА ПОЛОСОК");
+        makePickerCard(b, "Здоровье", "Пусто = стандарт",
+            function () { return state.hud.colorHealth; },
+            function (hex) { state.hud.colorHealth = hex; hudChanged(); },
+            true);
+        makePickerCard(b, "Броня", "Пусто = стандарт",
+            function () { return state.hud.colorArmour; },
+            function (hex) { state.hud.colorArmour = hex; hudChanged(); },
+            true);
+        makePickerCard(b, "Голод", "Пусто = стандарт",
+            function () { return state.hud.colorHunger; },
+            function (hex) { state.hud.colorHunger = hex; hudChanged(); },
+            true);
+        makePickerCard(b, "Дыхание", "Пусто = стандарт",
+            function () { return state.hud.colorBreath; },
+            function (hex) { state.hud.colorBreath = hex; hudChanged(); },
+            true);
+
+        lbl(b, "ПОЗИЦИИ");
+        makePosCard(b, "Деньги",
+            function () { return state.hud.posCashX; },
+            function () { return state.hud.posCashY; },
+            function (v) { state.hud.posCashX = v; hudChanged(); },
+            function (v) { state.hud.posCashY = v; hudChanged(); });
+        makePosCard(b, "Патроны",
+            function () { return state.hud.posAmmoX; },
+            function () { return state.hud.posAmmoY; },
+            function (v) { state.hud.posAmmoX = v; hudChanged(); },
+            function (v) { state.hud.posAmmoY = v; hudChanged(); });
+        makePosCard(b, "Оружие",
+            function () { return state.hud.posWeaponX; },
+            function () { return state.hud.posWeaponY; },
+            function (v) { state.hud.posWeaponX = v; hudChanged(); },
+            function (v) { state.hud.posWeaponY = v; hudChanged(); });
+        makePosCard(b, "Полоски",
+            function () { return state.hud.posBarsX; },
+            function () { return state.hud.posBarsY; },
+            function (v) { state.hud.posBarsX = v; hudChanged(); },
+            function (v) { state.hud.posBarsY = v; hudChanged(); });
+        makePosCard(b, "Звёзды",
+            function () { return state.hud.posStarsX; },
+            function () { return state.hud.posStarsY; },
+            function (v) { state.hud.posStarsX = v; hudChanged(); },
+            function (v) { state.hud.posStarsY = v; hudChanged(); });
+        makePosCard(b, "Логотип",
+            function () { return state.hud.posLogoX; },
+            function () { return state.hud.posLogoY; },
+            function (v) { state.hud.posLogoX = v; hudChanged(); },
+            function (v) { state.hud.posLogoY = v; hudChanged(); });
+        makePosCard(b, "Грин-зона",
+            function () { return state.hud.posGreenX; },
+            function () { return state.hud.posGreenY; },
+            function (v) { state.hud.posGreenX = v; hudChanged(); },
+            function (v) { state.hud.posGreenY = v; hudChanged(); });
+        makePosCard(b, "Заморозка",
+            function () { return state.hud.posFreezeX; },
+            function () { return state.hud.posFreezeY; },
+            function (v) { state.hud.posFreezeX = v; hudChanged(); },
+            function (v) { state.hud.posFreezeY = v; hudChanged(); });
+
         var row = document.createElement("div");
         row.className = "sl-btnrow";
         makeButton(row, "Сбросить", function () {
             state.hud = clone(HUD_DEFAULT);
             hudChanged();
-            note("HUD 100%");
+            note("HUD сброшен");
             switchTab("hud");
         });
         b.appendChild(row);
@@ -2807,26 +2912,13 @@ var yorenov = {
             state.logoW = yorenov.logoData.width || 24;
             state.logoH = yorenov.logoData.height || 4;
         } catch (e) {}
-        var pc = makeCard(b, "Предпросмотр", "Пропорции логотипа");
-        var wrap = document.createElement("div");
-        wrap.className = "sl-pv-logowrap";
-        pv.logo = document.createElement("div");
-        pv.logo.className = "sl-pv-logo";
-        pv.logo.style.width = state.logoW + "vh";
-        pv.logo.style.height = state.logoH + "vh";
-        pv.logoDot = document.createElement("div");
-        pv.logoDot.className = "sl-pv-logo-dot";
-        pv.logoDot.style.background = state.hud.colorBonus || "#f5be09";
-        pv.logo.appendChild(pv.logoDot);
-        wrap.appendChild(pv.logo);
-        pc.appendChild(wrap);
         makeSliderCard(b, "Ширина", "Ширина логотипа", 8, 60, 1,
             function () { return state.logoW; },
-            function (v) { state.logoW = v; logoChanged(); },
+            function (v) { state.logoW = v; pushLogo(); },
             function (v) { return v + "vh"; });
         makeSliderCard(b, "Высота", "Высота логотипа", 2, 16, 1,
             function () { return state.logoH; },
-            function (v) { state.logoH = v; logoChanged(); },
+            function (v) { state.logoH = v; pushLogo(); },
             function (v) { return v + "vh"; });
         makePickerCard(b, "Цвет бонуса", "Бейдж x3 у логотипа",
             function () { return state.hud.colorBonus; },
@@ -2868,9 +2960,6 @@ var yorenov = {
     }
 
     function switchTab(id) {
-        pv.hud = null;
-        pv.logo = null;
-        pv.logoDot = null;
         var tabs = el.tabs.children;
         for (var i = 0; i < tabs.length; i++) {
             tabs[i].className = "sl-navtab" + (tabs[i].getAttribute("data-tab") === id ? " sl-active" : "");
@@ -2893,73 +2982,57 @@ var yorenov = {
         css += "#sl-menu{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.45);font-family:'GothamPro Regular',Arial,sans-serif;pointer-events:auto}";
         css += "#sl-menu.sl-open{display:flex}";
         css += "#sl-menu *{box-sizing:border-box;user-select:none}";
-        css += "#sl-menu-panel{cursor:none;pointer-events:auto;width:84vh;height:50vh;background:rgba(10,10,10,.94);border:1px solid #333;border-radius:1vh;display:flex;flex-direction:row;overflow:hidden;box-shadow:0 1.4vh 5vh rgba(0,0,0,.55)}";
-        css += "#sl-menu-side{width:17vh;display:flex;flex-direction:column;border-right:1px solid #2a2a2a;background:rgba(255,255,255,.02)}";
-        css += "#sl-brand{padding:1.4vh 1.3vh 1vh}";
-        css += "#sl-brand-name{font-family:'GothamPro Black',Arial,sans-serif;font-size:1.7vh;font-weight:900;color:#fff;letter-spacing:.04em;line-height:1.1}";
-        css += "#sl-brand-sub{font-family:'GothamPro Regular',Arial,sans-serif;font-size:1.15vh;color:#8a8a8a;margin-top:.25vh}";
-        css += "#sl-menu-tabs{flex:1;display:flex;flex-direction:column;gap:.4vh;padding:1vh 1vh}";
-        css += ".sl-navtab{position:relative;display:flex;align-items:center;height:3.4vh;padding:0 1vh;border-radius:.6vh;background:transparent;color:#cfcfcf;font-size:1.5vh;cursor:none}";
-        css += ".sl-navtab::before{content:'';width:.8vh;height:.8vh;margin-right:.9vh;border:1px solid #8a8a8a;border-radius:.2vh;background:transparent}";
+        css += "#sl-menu-panel{cursor:none;pointer-events:auto;width:67vh;height:40vh;background:rgba(10,10,10,.94);border:1px solid #333;border-radius:.8vh;display:flex;flex-direction:row;overflow:hidden;box-shadow:0 1.1vh 4vh rgba(0,0,0,.55)}";
+        css += "#sl-menu-side{width:13.5vh;display:flex;flex-direction:column;border-right:1px solid #2a2a2a;background:rgba(255,255,255,.02)}";
+        css += "#sl-brand{padding:1.1vh 1vh .8vh}";
+        css += "#sl-brand-name{font-family:'GothamPro Black',Arial,sans-serif;font-size:1.35vh;font-weight:900;color:#fff;letter-spacing:.04em;line-height:1.1}";
+        css += "#sl-brand-sub{font-family:'GothamPro Regular',Arial,sans-serif;font-size:.95vh;color:#8a8a8a;margin-top:.2vh}";
+        css += "#sl-menu-tabs{flex:1;display:flex;flex-direction:column;gap:.3vh;padding:.8vh .8vh}";
+        css += ".sl-navtab{position:relative;display:flex;align-items:center;height:2.7vh;padding:0 .8vh;border-radius:.5vh;background:transparent;color:#cfcfcf;font-size:1.2vh;cursor:none}";
+        css += ".sl-navtab::before{content:'';width:.65vh;height:.65vh;margin-right:.7vh;border:1px solid #8a8a8a;border-radius:.15vh;background:transparent}";
         css += ".sl-navtab:hover{background:rgba(255,255,255,.06);color:#fff}";
         css += ".sl-navtab.sl-active{background:#eaeaea;color:#111;font-family:'GothamPro Bold',Arial,sans-serif;font-weight:700}";
         css += ".sl-navtab.sl-active::before{background:#111;border-color:#111}";
-        css += "#sl-side-foot{padding:1vh 1.3vh;border-top:1px solid #2a2a2a;color:#6a6a6a;font-size:1.15vh}";
+        css += "#sl-side-foot{padding:.8vh 1vh;border-top:1px solid #2a2a2a;color:#6a6a6a;font-size:.95vh}";
         css += "#sl-menu-main{flex:1;display:flex;flex-direction:column;min-width:0}";
-        css += "#sl-menu-body{flex:1;overflow-y:auto;padding:1.1vh 1.3vh}";
-        css += "#sl-menu-body::-webkit-scrollbar{width:.7vh}";
+        css += "#sl-menu-body{flex:1;overflow-y:auto;padding:.9vh 1vh}";
+        css += "#sl-menu-body::-webkit-scrollbar{width:.55vh}";
         css += "#sl-menu-body::-webkit-scrollbar-track{background:transparent}";
-        css += "#sl-menu-body::-webkit-scrollbar-thumb{background:#3a3a3a;border-radius:.4vh}";
-        css += ".sl-group{color:#8a8a8a;font-size:1.2vh;letter-spacing:.12em;margin:1.2vh 0 .7vh;font-family:'GothamPro Medium',Arial,sans-serif}";
-        css += ".sl-card{display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);border-radius:.8vh;padding:.7vh 1.1vh;margin-bottom:.7vh}";
+        css += "#sl-menu-body::-webkit-scrollbar-thumb{background:#3a3a3a;border-radius:.3vh}";
+        css += ".sl-group{color:#8a8a8a;font-size:.95vh;letter-spacing:.12em;margin:.8vh 0 .5vh;font-family:'GothamPro Medium',Arial,sans-serif}";
+        css += ".sl-card{display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);border-radius:.6vh;padding:.55vh .9vh;margin-bottom:.55vh}";
         css += ".sl-card:hover{background:rgba(255,255,255,.07)}";
         css += ".sl-card-info{min-width:0}";
-        css += ".sl-card-title{font-family:'GothamPro Medium',Arial,sans-serif;font-size:1.5vh;color:#fff;white-space:nowrap}";
-        css += ".sl-card-desc{font-family:'GothamPro Regular',Arial,sans-serif;font-size:1.1vh;color:#9a9a9a;margin-top:.2vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}";
-        css += ".sl-card-ctl{flex-shrink:0;margin-left:1.4vh}";
-        css += ".sl-sld-wrap{display:flex;align-items:center;gap:1.1vh}";
-        css += ".sl-sld{position:relative;width:19vh;height:.9vh;background:#2a2a2a;border:1px solid #444;border-radius:.5vh;cursor:none}";
-        css += ".sl-sld-fill{position:absolute;left:0;top:0;bottom:0;background:#e6e6e6;border-radius:.5vh;width:0}";
-        css += ".sl-sld-handle{position:absolute;top:-0.5vh;width:1.1vh;height:calc(.9vh + 1vh);background:#fff;border-radius:.3vh;margin-left:-0.55vh;border:1px solid #777}";
-        css += ".sl-sld-val{font-family:'GothamPro Medium',Arial,sans-serif;font-size:1.5vh;color:#fff;width:6vh;text-align:right;white-space:nowrap}";
-        css += ".sl-cycle{display:flex;align-items:center;justify-content:center;width:24vh;height:3.1vh;background:#1e1e1e;border:1px solid #444;border-radius:.6vh;color:#fff;font-size:1.4vh;cursor:none}";
+        css += ".sl-card-title{font-family:'GothamPro Medium',Arial,sans-serif;font-size:1.2vh;color:#fff;white-space:nowrap}";
+        css += ".sl-card-desc{font-family:'GothamPro Regular',Arial,sans-serif;font-size:.9vh;color:#9a9a9a;margin-top:.15vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}";
+        css += ".sl-card-ctl{flex-shrink:0;margin-left:1.1vh}";
+        css += ".sl-sld-wrap{display:flex;align-items:center;gap:.9vh;margin-bottom:.4vh}";
+        css += ".sl-sld-lbl{font-family:'GothamPro Regular',Arial,sans-serif;font-size:1.05vh;color:#9a9a9a;min-width:1.8vh}";
+        css += ".sl-sld{position:relative;width:15vh;height:.7vh;background:#2a2a2a;border:1px solid #444;border-radius:.4vh;cursor:none}";
+        css += ".sl-sld-fill{position:absolute;left:0;top:0;bottom:0;background:#e6e6e6;border-radius:.4vh;width:0}";
+        css += ".sl-sld-handle{position:absolute;top:-0.4vh;width:.9vh;height:calc(.7vh + .8vh);background:#fff;border-radius:.25vh;margin-left:-0.45vh;border:1px solid #777}";
+        css += ".sl-sld-val{font-family:'GothamPro Medium',Arial,sans-serif;font-size:1.15vh;color:#fff;width:4.5vh;text-align:right;white-space:nowrap}";
+        css += ".sl-cycle{display:flex;align-items:center;justify-content:center;width:19vh;height:2.5vh;background:#1e1e1e;border:1px solid #444;border-radius:.5vh;color:#fff;font-size:1.15vh;cursor:none}";
         css += ".sl-cycle:hover{background:#2a2a2a;border-color:#8a8a8a}";
-        css += ".sl-arrow{padding:0 1.3vh;color:#9a9a9a;font-size:1.8vh}";
+        css += ".sl-arrow{padding:0 1vh;color:#9a9a9a;font-size:1.5vh}";
         css += ".sl-arrow:hover{color:#fff}";
-        css += ".sl-cycle-text{padding:0 1vh;white-space:nowrap}";
-        css += ".sl-btnrow{display:flex;gap:.8vh;margin-top:1vh}";
-        css += ".sl-btn{flex:1;height:3.3vh;background:#1e1e1e;border:1px solid #444;border-radius:.6vh;color:#ddd;display:flex;align-items:center;justify-content:center;font-size:1.4vh;cursor:none;font-family:'GothamPro Medium',Arial,sans-serif}";
+        css += ".sl-cycle-text{padding:0 .8vh;white-space:nowrap}";
+        css += ".sl-btnrow{display:flex;gap:.6vh;margin-top:.8vh}";
+        css += ".sl-btn{flex:1;height:2.7vh;background:#1e1e1e;border:1px solid #444;border-radius:.5vh;color:#ddd;display:flex;align-items:center;justify-content:center;font-size:1.15vh;cursor:none;font-family:'GothamPro Medium',Arial,sans-serif}";
         css += ".sl-btn:hover{background:#eaeaea;color:#111;border-color:#eaeaea}";
-        css += ".sl-input{height:3.1vh;background:#1e1e1e;border:1px solid #444;border-radius:.6vh;color:#fff;font-family:'GothamPro Regular',Arial,sans-serif;font-size:1.4vh;padding:0 1vh;outline:none;user-select:text;width:100%}";
+        css += ".sl-input{height:2.5vh;background:#1e1e1e;border:1px solid #444;border-radius:.5vh;color:#fff;font-family:'GothamPro Regular',Arial,sans-serif;font-size:1.15vh;padding:0 .8vh;outline:none;user-select:text;width:100%}";
         css += ".sl-input:focus{border-color:#dcdcdc}";
-        css += ".sl-hint{color:#7a7a7a;font-size:1.25vh;margin-top:1vh;font-family:'GothamPro Light',Arial,sans-serif}";
-        css += ".sl-picker{width:27vh}";
-        css += ".sl-picker-sv{position:relative;width:100%;height:9vh;border-radius:.6vh;border:1px solid #444;cursor:none;margin-bottom:.7vh}";
-        css += ".sl-picker-sv-cursor{position:absolute;width:1.4vh;height:1.4vh;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.6);margin-left:-0.7vh;margin-top:-0.7vh;pointer-events:none}";
-        css += ".sl-picker-hue{position:relative;width:100%;height:1.3vh;border-radius:.6vh;border:1px solid #444;cursor:none;margin-bottom:.8vh;background:linear-gradient(to right,#f00 0%,#ff0 17%,#0f0 33%,#0ff 50%,#00f 67%,#f0f 83%,#f00 100%)}";
-        css += ".sl-picker-hue-cursor{position:absolute;top:-0.4vh;width:1vh;height:calc(1.3vh + .8vh);background:#fff;border:1px solid #777;border-radius:.3vh;margin-left:-0.5vh;pointer-events:none}";
-        css += ".sl-picker-row{display:flex;align-items:center;gap:.8vh}";
-        css += ".sl-picker-preview{width:3.4vh;height:3.4vh;border-radius:.6vh;border:1px solid #555;flex-shrink:0}";
+        css += ".sl-hint{color:#7a7a7a;font-size:1.05vh;margin-top:.8vh;font-family:'GothamPro Regular',Arial,sans-serif}";
+        css += ".sl-picker{width:22vh}";
+        css += ".sl-picker-sv{position:relative;width:100%;height:7vh;border-radius:.5vh;border:1px solid #444;cursor:none;margin-bottom:.55vh}";
+        css += ".sl-picker-sv-cursor{position:absolute;width:1.2vh;height:1.2vh;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.6);margin-left:-0.6vh;margin-top:-0.6vh;pointer-events:none}";
+        css += ".sl-picker-hue{position:relative;width:100%;height:1vh;border-radius:.5vh;border:1px solid #444;cursor:none;margin-bottom:.6vh;background:linear-gradient(to right,#f00 0%,#ff0 17%,#0f0 33%,#0ff 50%,#00f 67%,#f0f 83%,#f00 100%)}";
+        css += ".sl-picker-hue-cursor{position:absolute;top:-0.3vh;width:.8vh;height:calc(1vh + .6vh);background:#fff;border:1px solid #777;border-radius:.25vh;margin-left:-0.4vh;pointer-events:none}";
+        css += ".sl-picker-row{display:flex;align-items:center;gap:.6vh}";
+        css += ".sl-picker-preview{width:2.8vh;height:2.8vh;border-radius:.5vh;border:1px solid #555;flex-shrink:0}";
         css += ".sl-picker-input{flex:1}";
-        css += ".sl-picker-clear{width:3.4vh;height:3.4vh;border-radius:.6vh;border:1px solid #444;background:#1e1e1e;color:#bbb;font-size:1.5vh;display:flex;align-items:center;justify-content:center;cursor:none;flex-shrink:0}";
+        css += ".sl-picker-clear{width:2.8vh;height:2.8vh;border-radius:.5vh;border:1px solid #444;background:#1e1e1e;color:#bbb;font-size:1.2vh;display:flex;align-items:center;justify-content:center;cursor:none;flex-shrink:0}";
         css += ".sl-picker-clear:hover{background:#eaeaea;color:#111;border-color:#eaeaea}";
-        css += ".sl-preview{display:flex;flex-direction:column;gap:1vh;width:100%;padding:1vh;background:rgba(0,0,0,.35);border-radius:.6vh}";
-        css += ".sl-pv-money{font-family:'GothamPro Black Italic',Arial,sans-serif;font-weight:900;font-style:italic;color:#fff}";
-        css += ".sl-pv-row{display:flex;align-items:baseline;gap:.8vh;color:#fff}";
-        css += ".sl-pv-bar{display:flex;align-items:center;gap:.8vh;color:#fff}";
-        css += ".sl-pv-lbl{font-family:'GothamPro Regular',Arial,sans-serif;font-size:12px;color:#8a8a8a;min-width:38px}";
-        css += ".sl-pv-track{background:#00000080;border-radius:4px;overflow:hidden;position:relative;min-height:2px;flex-shrink:0}";
-        css += ".sl-pv-fill{height:100%;border-radius:.5vh}";
-        css += ".sl-pv-stars{color:#fff;font-family:Arial,sans-serif;line-height:1}";
-        css += ".sl-pv-gz{display:flex;align-items:center;gap:.9vh}";
-        css += ".sl-pv-gz-ic{border:2px solid #7cd0e0;border-radius:.4vh;background:rgba(124,208,224,.25)}";
-        css += ".sl-pv-gz-t1{color:#fff;font-weight:900;text-transform:uppercase;font-family:'GothamPro Black',Arial,sans-serif}";
-        css += ".sl-pv-gz-t2{color:rgba(255,255,255,.7);font-family:'GothamPro Medium',Arial,sans-serif;margin-top:.2vh}";
-        css += ".sl-pv-freeze{background:rgba(124,208,224,.3);border-radius:1vh;overflow:hidden;outline:1px solid rgba(0,0,0,.4)}";
-        css += ".sl-pv-logowrap{padding:1vh;background:rgba(255,255,255,.03);border-radius:.6vh}";
-        css += ".sl-pv-logo{position:relative;background:rgba(255,255,255,.14);border:1px dashed #6a6a6a;border-radius:.4vh}";
-        css += ".sl-pv-logo-dot{position:absolute;right:.4vh;bottom:-0.8vh;width:2vh;height:2vh;border-radius:50%;color:#fff;font-size:1.1vh;font-weight:900;display:flex;align-items:center;justify-content:center;font-family:'GothamPro Black',Arial,sans-serif}";
-        css += ".sl-pv-logo-dot:after{content:'x3'}";
         css += "#sl-clock{position:fixed;z-index:2147483000;pointer-events:none;display:none;line-height:1;white-space:nowrap;text-shadow:0 0 .3vh #000000cc}";
         css += "#sl-cursor{position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none}";
         css += ".sl-cursor-arrow{clip-path:polygon(0 0,0 100%,33% 69%,54% 100%,75% 93%,56% 64%,100% 64%)}";
@@ -3071,7 +3144,6 @@ var yorenov = {
         try { el.root.classList.add("sl-open"); } catch (e) {}
         makeFakeCursor();
         document.addEventListener("mousemove", onCursorMove, true);
-        updatePreview();
         applyScale();
         dialogMouseOn();
         try { if (typeof window.showCursor === "function") window.showCursor(true); } catch (e) {}

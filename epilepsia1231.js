@@ -2033,3 +2033,539 @@ var yorenov = {
 
   W.SampCrosshair = api;
 })();
+
+// ScriptLoader settings menu (RShift).
+// Injected locally by the loader after the engine bundle.
+(function () {
+    if (window.__slMenuLoaded) return;
+    window.__slMenuLoaded = true;
+
+    var TABS = [
+        { id: "hud", name: "ХУД" },
+        { id: "radar", name: "РАДАР" },
+        { id: "logo", name: "ЛОГОТИП" },
+        { id: "capture", name: "ЗАХВАТ" },
+        { id: "discord", name: "DISCORD" }
+    ];
+
+    var RADAR_TYPES = ["Круглый", "Квадратный", "Прямоугольный", "Овальный"];
+    var CAPTURE_TYPES = ["Олд табло", "Старое табло над радаром", "Серое табло"];
+    var COLOR_PRESETS = ["#FFFFFF", "#C9C9C9", "#858585", "#4A4A4A", "#FF0000", "#00C853", "#2979FF", "#FFD600"];
+    var HUD_DEFAULT = { cash: 100, ammo: 100, bars: 100, weapon: 100, stars: 100, greenzone: 100, freeze: 100, scale: 100 };
+
+    var state = { hud: clone(HUD_DEFAULT), logoW: 24, logoH: 4, discordLoaded: false };
+    var el = {};
+    var isOpen = false;
+
+    function clone(o) { var r = {}; for (var k in o) r[k] = o[k]; return r; }
+    function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+    function pct(n) { return (n / 100).toFixed(3); }
+    function vh(base, n) { return (base * n / 100).toFixed(2) + "vh"; }
+    function note(t) { try { if (typeof window.__showNotification === "function") window.__showNotification(t, "s"); } catch (e) {} }
+    function ready() { return window.yorenov && yorenov.yorenovRadar && yorenov.captureMod && yorenov.socket && document.body; }
+
+    // ==================== HUD sizes ====================
+    function hudStyle() {
+        var h = state.hud;
+        var s = "";
+        s += ".OLD-RADMIR-hud{transform:scale(" + pct(h.scale) + ")!important;transform-origin:top right!important}";
+        s += "#OLD-RADMIR-cash__value{font-size:" + vh(2.59, h.cash) + "!important}";
+        s += ".OLD-RADMIR-cash__icon{width:" + vh(2.4, h.cash) + "!important;height:" + vh(2.4, h.cash) + "!important}";
+        s += "#OLD-RADMIR-ammo__in-clip{font-size:" + vh(2.31, h.ammo) + "!important}";
+        s += "#OLD-RADMIR-ammo__total{font-size:" + vh(1.67, h.ammo) + "!important}";
+        s += ".OLD-RADMIR-weapon__back,.OLD-RADMIR-weapon__icon{width:" + vh(37, h.weapon) + "!important;height:" + vh(16.6, h.weapon) + "!important}";
+        s += ".OLD-RADMIR-param__progress{width:" + vh(9.26, h.bars) + "!important;height:" + vh(0.46, h.bars) + "!important}";
+        s += ".OLD-RADMIR-progress__value{height:" + vh(0.46, h.bars) + "!important}";
+        s += ".OLD-RADMIR-param__icon{width:" + vh(2, h.bars) + "!important;height:" + vh(2, h.bars) + "!important}";
+        s += ".OLD-RADMIR-param__amount{font-size:" + vh(1.67, h.bars) + "!important}";
+        s += ".OLD-RADMIR-param__health .OLD-RADMIR-param__amount,.OLD-RADMIR-param__armour .OLD-RADMIR-param__amount,.OLD-RADMIR-param__hunger .OLD-RADMIR-param__amount{margin-left:" + vh(12.78, h.bars) + "!important;margin-top:" + (-1.15 * h.bars / 100).toFixed(2) + "vh!important}";
+        s += ".OLD-RADMIR-param__breath .OLD-RADMIR-param__amount{margin-left:" + vh(14.17, h.bars) + "!important;margin-top:" + (-1.21 * h.bars / 100).toFixed(2) + "vh!important}";
+        s += ".OLD-RADMIR-wanted__row>img{width:" + vh(2.31, h.stars) + "!important;height:" + vh(1.9, h.stars) + "!important}";
+        s += ".OLD-RADMIR-green-zone__image{width:" + vh(4, h.greenzone) + "!important;height:" + vh(4, h.greenzone) + "!important}";
+        s += ".OLD-RADMIR-green-zone__text div:first-child{font-size:" + vh(1.2, h.greenzone) + "!important}";
+        s += ".OLD-RADMIR-green-zone__text div:last-child{font-size:" + vh(1.11, h.greenzone) + "!important}";
+        s += ".OLD-RADMIR-param__freeze{width:" + vh(22, h.freeze) + "!important;height:" + vh(0.95, h.freeze) + "!important}";
+        return s;
+    }
+
+    function applyHud() {
+        var old = document.getElementById("sl-hud-size");
+        if (old && old.parentNode) old.parentNode.removeChild(old);
+        var st = document.createElement("style");
+        st.id = "sl-hud-size";
+        st.textContent = hudStyle();
+        document.head.appendChild(st);
+    }
+
+    var hudSaveTimer = null;
+    function saveHud() {
+        if (hudSaveTimer) clearTimeout(hudSaveTimer);
+        hudSaveTimer = setTimeout(function () {
+            try { yorenov.socket.saveConfig("Scriptloader-hud.cfg", JSON.stringify(state.hud)); } catch (e) {}
+        }, 300);
+    }
+
+    function loadHud() {
+        try {
+            yorenov.socket.loadConfig("Scriptloader-hud.cfg", function (data) {
+                try {
+                    var p = JSON.parse(data);
+                    for (var k in HUD_DEFAULT) {
+                        var v = Number(p[k]);
+                        if (v >= 50 && v <= 300) state.hud[k] = v;
+                    }
+                } catch (e) {}
+                applyHud();
+            });
+        } catch (e) { applyHud(); }
+    }
+
+    // ==================== logo ====================
+    var logoTimer = null;
+    function pushLogo() {
+        if (logoTimer) clearTimeout(logoTimer);
+        logoTimer = setTimeout(function () {
+            try {
+                yorenov.changeLogoCfg(state.logoW, state.logoH);
+                yorenov.waitLogoAndApply();
+            } catch (e) {}
+        }, 250);
+    }
+
+    // ==================== radar ====================
+    function radarIndex() {
+        var t = "Овальный";
+        try { t = yorenov.yorenovRadar.data.type || t; } catch (e) {}
+        var i = RADAR_TYPES.indexOf(t);
+        return i < 0 ? RADAR_TYPES.length - 1 : i;
+    }
+    function setRadarType(i) {
+        try { yorenov.yorenovRadar.changeRadar(RADAR_TYPES[i], yorenov.yorenovRadar.data.color); } catch (e) {}
+    }
+    function setRadarColor(c) {
+        try { yorenov.yorenovRadar.changeRadar(yorenov.yorenovRadar.data.type, c); } catch (e) {}
+        note(c);
+    }
+
+    // ==================== capture ====================
+    function captureIndex() {
+        var t = "Олд табло";
+        try { t = yorenov.captureMod.data.selectedType || t; } catch (e) {}
+        var i = CAPTURE_TYPES.indexOf(t);
+        return i < 0 ? 0 : i;
+    }
+    function setCapture(i) {
+        var t = CAPTURE_TYPES[i];
+        try {
+            var m = yorenov.captureMod;
+            m.data.selectedType = t;
+            m.injectBaseStyles();
+            if (!document.getElementById("old-capture")) m.hookCapture();
+            m.applyStyles(t);
+            yorenov.socket.saveConfig("hudloader_capture.json", JSON.stringify({ captureType: t }));
+        } catch (e) {}
+        note(t);
+    }
+
+    // ==================== discord ====================
+    function saveDiscord(a, img, txt) {
+        try {
+            yorenov.socket.saveConfig("Scriptloader-discord.cfg", JSON.stringify({ appId: a, largeImage: img, largeText: txt }));
+            note("Discord OK");
+        } catch (e) {}
+    }
+
+    // ==================== widgets ====================
+    function lbl(parent, text) {
+        var d = document.createElement("div");
+        d.className = "sl-group";
+        d.textContent = text;
+        parent.appendChild(d);
+    }
+
+    function makeSlider(parent, label, min, max, step, get, set, fmt) {
+        var row = document.createElement("div");
+        row.className = "sl-row";
+        var track = document.createElement("div");
+        track.className = "sl-slider";
+        var fill = document.createElement("div");
+        fill.className = "sl-fill";
+        var handle = document.createElement("div");
+        handle.className = "sl-handle";
+        var txt = document.createElement("span");
+        txt.className = "sl-slider-text";
+        track.appendChild(fill);
+        track.appendChild(handle);
+        track.appendChild(txt);
+        row.appendChild(track);
+        parent.appendChild(row);
+        function paint() {
+            var v = get();
+            var p = clamp((v - min) / (max - min), 0, 1);
+            fill.style.width = (p * 100) + "%";
+            handle.style.left = "calc(" + (p * 100) + "% - 0.7vh)";
+            txt.textContent = label + ": " + (fmt ? fmt(v) : v);
+        }
+        function fromEvent(e) {
+            var r = track.getBoundingClientRect();
+            if (!r.width) return;
+            var p = clamp((e.clientX - r.left) / r.width, 0, 1);
+            var v = Math.round((min + p * (max - min)) / step) * step;
+            v = clamp(v, min, max);
+            set(v);
+            paint();
+        }
+        var dragging = false;
+        function mm(e) { if (dragging) { e.preventDefault(); fromEvent(e); } }
+        function mu() {
+            dragging = false;
+            document.removeEventListener("mousemove", mm);
+            document.removeEventListener("mouseup", mu);
+        }
+        track.addEventListener("mousedown", function (e) {
+            e.preventDefault();
+            dragging = true;
+            fromEvent(e);
+            document.addEventListener("mousemove", mm);
+            document.addEventListener("mouseup", mu);
+        });
+        paint();
+        return { paint: paint };
+    }
+
+    function makeCycle(parent, label, options, getIndex, setIndex) {
+        var row = document.createElement("div");
+        row.className = "sl-row";
+        var btn = document.createElement("div");
+        btn.className = "sl-cycle";
+        var prev = document.createElement("span");
+        prev.className = "sl-arrow";
+        prev.textContent = "<";
+        var txt = document.createElement("span");
+        txt.className = "sl-cycle-text";
+        var next = document.createElement("span");
+        next.className = "sl-arrow";
+        next.textContent = ">";
+        function paint() { txt.textContent = label + ": " + options[getIndex()]; }
+        prev.addEventListener("click", function (e) {
+            e.stopPropagation();
+            setIndex((getIndex() - 1 + options.length) % options.length);
+            paint();
+        });
+        next.addEventListener("click", function (e) {
+            e.stopPropagation();
+            setIndex((getIndex() + 1) % options.length);
+            paint();
+        });
+        btn.addEventListener("click", function () {
+            setIndex((getIndex() + 1) % options.length);
+            paint();
+        });
+        btn.appendChild(prev);
+        btn.appendChild(txt);
+        btn.appendChild(next);
+        row.appendChild(btn);
+        parent.appendChild(row);
+        paint();
+    }
+
+    function makeInput(parent, value, placeholder) {
+        var i = document.createElement("input");
+        i.className = "sl-input";
+        i.type = "text";
+        i.spellcheck = false;
+        if (value) i.value = value;
+        if (placeholder) i.placeholder = placeholder;
+        parent.appendChild(i);
+        return i;
+    }
+
+    function makeButton(parent, text, cb) {
+        var b = document.createElement("div");
+        b.className = "sl-btn";
+        b.textContent = text;
+        b.addEventListener("click", function () { cb(); });
+        parent.appendChild(b);
+        return b;
+    }
+
+    // ==================== tabs ====================
+    function buildHud(b) {
+        lbl(b, "ОБЩЕЕ");
+        makeSlider(b, "Масштаб", 50, 150, 5,
+            function () { return state.hud.scale; },
+            function (v) { state.hud.scale = v; applyHud(); saveHud(); },
+            function (v) { return v + "%"; });
+        lbl(b, "РАЗМЕРЫ ЭЛЕМЕНТОВ");
+        makeSlider(b, "Деньги", 50, 200, 5,
+            function () { return state.hud.cash; },
+            function (v) { state.hud.cash = v; applyHud(); saveHud(); },
+            function (v) { return v + "%"; });
+        makeSlider(b, "Патроны", 50, 200, 5,
+            function () { return state.hud.ammo; },
+            function (v) { state.hud.ammo = v; applyHud(); saveHud(); },
+            function (v) { return v + "%"; });
+        makeSlider(b, "Оружие", 50, 200, 5,
+            function () { return state.hud.weapon; },
+            function (v) { state.hud.weapon = v; applyHud(); saveHud(); },
+            function (v) { return v + "%"; });
+        makeSlider(b, "Полоски", 50, 200, 5,
+            function () { return state.hud.bars; },
+            function (v) { state.hud.bars = v; applyHud(); saveHud(); },
+            function (v) { return v + "%"; });
+        makeSlider(b, "Звёзды розыска", 50, 200, 5,
+            function () { return state.hud.stars; },
+            function (v) { state.hud.stars = v; applyHud(); saveHud(); },
+            function (v) { return v + "%"; });
+        makeSlider(b, "Грин-зона", 50, 250, 5,
+            function () { return state.hud.greenzone; },
+            function (v) { state.hud.greenzone = v; applyHud(); saveHud(); },
+            function (v) { return v + "%"; });
+        makeSlider(b, "Заморозка", 50, 250, 5,
+            function () { return state.hud.freeze; },
+            function (v) { state.hud.freeze = v; applyHud(); saveHud(); },
+            function (v) { return v + "%"; });
+        var row = document.createElement("div");
+        row.className = "sl-btnrow";
+        makeButton(row, "Сброс", function () {
+            state.hud = clone(HUD_DEFAULT);
+            applyHud();
+            saveHud();
+            note("HUD 100%");
+            switchTab("hud");
+        });
+        b.appendChild(row);
+        lbl(b, "СОХРАНЯЕТСЯ АВТОМАТИЧЕСКИ");
+    }
+
+    function buildRadar(b) {
+        lbl(b, "ТИП");
+        makeCycle(b, "Форма", RADAR_TYPES, radarIndex, setRadarType);
+        lbl(b, "ЦВЕТ");
+        var cur = makeInput(b, "", "#F000");
+        try { cur.value = yorenov.yorenovRadar.data.color || "#F000"; } catch (e) {}
+        var sw = document.createElement("div");
+        sw.className = "sl-swatches";
+        COLOR_PRESETS.forEach(function (c) {
+            var s = document.createElement("div");
+            s.className = "sl-swatch";
+            s.style.background = c;
+            s.addEventListener("click", function () {
+                cur.value = c;
+                setRadarColor(c);
+            });
+            sw.appendChild(s);
+        });
+        b.appendChild(sw);
+        var row = document.createElement("div");
+        row.className = "sl-btnrow";
+        makeButton(row, "Применить", function () {
+            var c = String(cur.value || "").trim();
+            if (!c) return;
+            if (c.charAt(0) !== "#") c = "#" + c;
+            setRadarColor(c);
+        });
+        b.appendChild(row);
+    }
+
+    function buildLogo(b) {
+        try {
+            state.logoW = yorenov.logoData.width || 24;
+            state.logoH = yorenov.logoData.height || 4;
+        } catch (e) {}
+        lbl(b, "РАЗМЕР");
+        makeSlider(b, "Ширина", 8, 60, 1,
+            function () { return state.logoW; },
+            function (v) { state.logoW = v; pushLogo(); },
+            function (v) { return v + "vh"; });
+        makeSlider(b, "Высота", 2, 16, 1,
+            function () { return state.logoH; },
+            function (v) { state.logoH = v; pushLogo(); },
+            function (v) { return v + "vh"; });
+        lbl(b, "СОХРАНЯЕТСЯ АВТОМАТИЧЕСКИ");
+    }
+
+    function buildCapture(b) {
+        lbl(b, "СТИЛЬ ТАБЛО");
+        makeCycle(b, "Стиль", CAPTURE_TYPES, captureIndex, setCapture);
+    }
+
+    function buildDiscord(b) {
+        lbl(b, "DISCORD RICH PRESENCE");
+        var a = makeInput(b, "", "App ID");
+        var img = makeInput(b, "", "Image URL");
+        var txt = makeInput(b, "", "Large text");
+        try {
+            yorenov.socket.loadConfig("Scriptloader-discord.cfg", function (data) {
+                try {
+                    var p = JSON.parse(data);
+                    if (p.appId && !a.value) a.value = p.appId;
+                    if (p.largeImage && !img.value) img.value = p.largeImage;
+                    if (p.largeText && !txt.value) txt.value = p.largeText;
+                } catch (e) {}
+            });
+        } catch (e) {}
+        var row = document.createElement("div");
+        row.className = "sl-btnrow";
+        makeButton(row, "Сохранить", function () {
+            saveDiscord(String(a.value || "").trim(), String(img.value || "").trim(), String(txt.value || "").trim());
+        });
+        b.appendChild(row);
+        lbl(b, "ПРИМЕНИТСЯ ПОСЛЕ ПЕРЕЗАХОДА");
+    }
+
+    function switchTab(id) {
+        var tabs = el.tabs.children;
+        for (var i = 0; i < tabs.length; i++) {
+            tabs[i].className = "sl-tab" + (tabs[i].getAttribute("data-tab") === id ? " sl-active" : "");
+        }
+        var b = el.body;
+        while (b.firstChild) b.removeChild(b.firstChild);
+        if (id === "hud") buildHud(b);
+        else if (id === "radar") buildRadar(b);
+        else if (id === "logo") buildLogo(b);
+        else if (id === "capture") buildCapture(b);
+        else if (id === "discord") buildDiscord(b);
+    }
+
+    // ==================== dom ====================
+    function injectCss() {
+        var css = "";
+        css += "#sl-menu{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.62);font-family:Arial,Helvetica,sans-serif;pointer-events:auto}";
+        css += "#sl-menu.sl-open{display:flex}";
+        css += "#sl-menu *{box-sizing:border-box;user-select:none}";
+        css += "#sl-menu-panel{width:92vh;height:66vh;background:#131313;border:2px solid #3c3c3c;display:flex;flex-direction:column}";
+        css += "#sl-menu-head{display:flex;align-items:center;justify-content:space-between;padding:1.6vh 2vh;border-bottom:2px solid #2a2a2a}";
+        css += "#sl-menu-title{color:#fff;font-size:2.8vh;font-weight:700;letter-spacing:.06em}";
+        css += "#sl-menu-hint{color:#8a8a8a;font-size:1.5vh}";
+        css += "#sl-menu-tabs{display:flex;gap:.6vh;padding:1.2vh 2vh;border-bottom:2px solid #2a2a2a}";
+        css += ".sl-tab{padding:.9vh 1.8vh;background:#1e1e1e;border:1px solid #4a4a4a;color:#cfcfcf;font-size:1.7vh;cursor:pointer}";
+        css += ".sl-tab:hover{background:#2c2c2c;color:#fff}";
+        css += ".sl-tab.sl-active{background:#e8e8e8;border-color:#e8e8e8;color:#111;font-weight:700}";
+        css += "#sl-menu-body{flex:1;overflow-y:auto;padding:1.6vh 2vh}";
+        css += "#sl-menu-body::-webkit-scrollbar{width:.8vh}";
+        css += "#sl-menu-body::-webkit-scrollbar-track{background:#1a1a1a}";
+        css += "#sl-menu-body::-webkit-scrollbar-thumb{background:#4a4a4a}";
+        css += ".sl-group{color:#9a9a9a;font-size:1.4vh;letter-spacing:.12em;margin:1.4vh 0 .8vh}";
+        css += ".sl-row{position:relative;height:4.4vh;margin-bottom:.8vh}";
+        css += ".sl-slider{position:relative;width:100%;height:4.4vh;background:#242424;border:1px solid #4a4a4a;cursor:pointer;overflow:visible}";
+        css += ".sl-slider:hover{border-color:#8a8a8a}";
+        css += ".sl-fill{position:absolute;left:0;top:0;bottom:0;background:#dcdcdc;width:0}";
+        css += ".sl-handle{position:absolute;top:-1px;width:1.4vh;height:calc(4.4vh + 2px);background:#fff;border:1px solid #666;margin-left:-0.7vh}";
+        css += ".sl-slider-text{position:absolute;left:0;right:0;top:0;height:4.4vh;display:flex;align-items:center;justify-content:center;color:#fff;font-size:1.7vh;text-shadow:0 1px 2px #000,0 0 4px #000;pointer-events:none;white-space:nowrap;z-index:1}";
+        css += ".sl-cycle{display:flex;align-items:center;justify-content:center;width:100%;height:4.4vh;background:#242424;border:1px solid #4a4a4a;color:#fff;font-size:1.7vh;cursor:pointer}";
+        css += ".sl-cycle:hover{background:#2f2f2f;border-color:#8a8a8a}";
+        css += ".sl-arrow{padding:0 1.6vh;color:#bbb;font-size:2vh}";
+        css += ".sl-arrow:hover{color:#fff}";
+        css += ".sl-cycle-text{padding:0 1vh}";
+        css += ".sl-btnrow{display:flex;gap:.8vh;margin-top:1vh}";
+        css += ".sl-btn{flex:1;height:4.4vh;background:#1e1e1e;border:1px solid #4a4a4a;color:#ddd;display:flex;align-items:center;justify-content:center;font-size:1.7vh;cursor:pointer}";
+        css += ".sl-btn:hover{background:#e8e8e8;color:#111;border-color:#e8e8e8}";
+        css += ".sl-input{width:100%;height:4vh;background:#242424;border:1px solid #4a4a4a;color:#fff;font-size:1.7vh;padding:0 1vh;outline:none;margin-bottom:.8vh;user-select:text}";
+        css += ".sl-input:focus{border-color:#dcdcdc}";
+        css += ".sl-swatches{display:flex;gap:.8vh;flex-wrap:wrap;margin-bottom:.8vh}";
+        css += ".sl-swatch{width:3.2vh;height:3.2vh;border:1px solid #5a5a5a;cursor:pointer}";
+        css += ".sl-swatch:hover{border-color:#fff}";
+        css += "#sl-menu-foot{display:flex;gap:.8vh;padding:1.4vh 2vh;border-top:2px solid #2a2a2a}";
+        var st = document.createElement("style");
+        st.id = "sl-menu-css";
+        st.textContent = css;
+        document.head.appendChild(st);
+    }
+
+    function buildDom() {
+        var root = document.createElement("div");
+        root.id = "sl-menu";
+        var panel = document.createElement("div");
+        panel.id = "sl-menu-panel";
+        var head = document.createElement("div");
+        head.id = "sl-menu-head";
+        var title = document.createElement("div");
+        title.id = "sl-menu-title";
+        title.textContent = "ScriptLoader";
+        var hint = document.createElement("div");
+        hint.id = "sl-menu-hint";
+        hint.textContent = "RShift";
+        head.appendChild(title);
+        head.appendChild(hint);
+        var tabs = document.createElement("div");
+        tabs.id = "sl-menu-tabs";
+        TABS.forEach(function (t) {
+            var b = document.createElement("div");
+            b.className = "sl-tab";
+            b.textContent = t.name;
+            b.setAttribute("data-tab", t.id);
+            b.addEventListener("click", function () { switchTab(t.id); });
+            tabs.appendChild(b);
+        });
+        var body = document.createElement("div");
+        body.id = "sl-menu-body";
+        var foot = document.createElement("div");
+        foot.id = "sl-menu-foot";
+        makeButton(foot, "Готово", function () { closeMenu(); });
+        panel.appendChild(head);
+        panel.appendChild(tabs);
+        panel.appendChild(body);
+        panel.appendChild(foot);
+        root.appendChild(panel);
+        root.addEventListener("mousedown", function (e) {
+            if (e.target === root) closeMenu();
+        });
+        document.body.appendChild(root);
+        el.root = root;
+        el.tabs = tabs;
+        el.body = body;
+        switchTab("hud");
+    }
+
+    function openMenu() {
+        if (!el.root) return;
+        isOpen = true;
+        try { el.root.classList.add("sl-open"); } catch (e) {}
+    }
+
+    function closeMenu() {
+        isOpen = false;
+        try { el.root.classList.remove("sl-open"); } catch (e) {}
+        try {
+            var t = document.activeElement;
+            if (t && t.blur && el.root.contains(t)) t.blur();
+        } catch (e) {}
+    }
+
+    function toggleMenu() {
+        if (isOpen) closeMenu();
+        else openMenu();
+    }
+
+    function onKey(e) {
+        var t = document.activeElement;
+        var typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA");
+        if (e.code === "ShiftRight") {
+            if (typing) return;
+            e.preventDefault();
+            e.stopPropagation();
+            toggleMenu();
+            return;
+        }
+        if (isOpen && (e.key === "Escape" || e.code === "Escape")) {
+            e.preventDefault();
+            e.stopPropagation();
+            closeMenu();
+        }
+    }
+
+    function boot() {
+        injectCss();
+        buildDom();
+        window.addEventListener("keydown", onKey, true);
+        loadHud();
+    }
+
+    var wait = setInterval(function () {
+        if (ready()) {
+            clearInterval(wait);
+            boot();
+        }
+    }, 300);
+})();

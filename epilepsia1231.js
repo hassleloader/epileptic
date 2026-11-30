@@ -2036,6 +2036,9 @@ var yorenov = {
 
 // ScriptLoader settings menu (RShift).
 // Injected locally by the loader after the engine bundle.
+// Layout: left vertical tab rail (brand on top), cards on the right,
+// monochrome, GothamPro fonts (Gameface has no system fonts -> tofu
+// for Cyrillic without them), no fullscreen backdrop fill.
 (function () {
     if (window.__slMenuLoaded) return;
     window.__slMenuLoaded = true;
@@ -2050,10 +2053,9 @@ var yorenov = {
 
     var RADAR_TYPES = ["Круглый", "Квадратный", "Прямоугольный", "Овальный"];
     var CAPTURE_TYPES = ["Олд табло", "Старое табло над радаром", "Серое табло"];
-    var COLOR_PRESETS = ["#FFFFFF", "#C9C9C9", "#858585", "#4A4A4A", "#FF0000", "#00C853", "#2979FF", "#FFD600"];
     var HUD_DEFAULT = { cash: 100, ammo: 100, bars: 100, weapon: 100, stars: 100, greenzone: 100, freeze: 100, scale: 100 };
 
-    var state = { hud: clone(HUD_DEFAULT), logoW: 24, logoH: 4, discordLoaded: false };
+    var state = { hud: clone(HUD_DEFAULT), logoW: 24, logoH: 4 };
     var el = {};
     var isOpen = false;
 
@@ -2063,6 +2065,41 @@ var yorenov = {
     function vh(base, n) { return (base * n / 100).toFixed(2) + "vh"; }
     function note(t) { try { if (typeof window.__showNotification === "function") window.__showNotification(t, "s"); } catch (e) {} }
     function ready() { return window.yorenov && yorenov.yorenovRadar && yorenov.captureMod && yorenov.socket && document.body; }
+
+    // ==================== colors (HSV <-> hex) ====================
+    function hsvHex(h, s, v) {
+        function f(n) {
+            var k = (n + h / 60) % 6;
+            var x = v - v * s * Math.max(0, Math.min(k, 4 - k, 1));
+            return Math.round(x * 255);
+        }
+        var out = "";
+        var c = [f(5), f(3), f(1)];
+        for (var i = 0; i < 3; i++) {
+            var t = c[i].toString(16);
+            out += t.length < 2 ? "0" + t : t;
+        }
+        return "#" + out.toUpperCase();
+    }
+
+    function hexHsv(hex) {
+        var t = String(hex || "").trim().replace("#", "");
+        if (t.length === 3) t = t.charAt(0) + t.charAt(0) + t.charAt(1) + t.charAt(1) + t.charAt(2) + t.charAt(2);
+        if (!/^[0-9a-fA-F]{6}$/.test(t)) return { h: 0, s: 0, v: 1 };
+        var r = parseInt(t.substr(0, 2), 16) / 255;
+        var g = parseInt(t.substr(2, 2), 16) / 255;
+        var b = parseInt(t.substr(4, 2), 16) / 255;
+        var mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+        var h = 0;
+        if (d > 0) {
+            if (mx === r) h = ((g - b) / d) % 6;
+            else if (mx === g) h = (b - r) / d + 2;
+            else h = (r - g) / d + 4;
+            h *= 60;
+            if (h < 0) h += 360;
+        }
+        return { h: h, s: mx === 0 ? 0 : d / mx, v: mx };
+    }
 
     // ==================== HUD sizes ====================
     function hudStyle() {
@@ -2133,10 +2170,13 @@ var yorenov = {
     }
 
     // ==================== radar ====================
-    function radarIndex() {
+    function radarType() {
         var t = "Овальный";
         try { t = yorenov.yorenovRadar.data.type || t; } catch (e) {}
-        var i = RADAR_TYPES.indexOf(t);
+        return t;
+    }
+    function radarIndex() {
+        var i = RADAR_TYPES.indexOf(radarType());
         return i < 0 ? RADAR_TYPES.length - 1 : i;
     }
     function setRadarType(i) {
@@ -2144,7 +2184,6 @@ var yorenov = {
     }
     function setRadarColor(c) {
         try { yorenov.yorenovRadar.changeRadar(yorenov.yorenovRadar.data.type, c); } catch (e) {}
-        note(c);
     }
 
     // ==================== capture ====================
@@ -2176,66 +2215,87 @@ var yorenov = {
     }
 
     // ==================== widgets ====================
-    function lbl(parent, text) {
-        var d = document.createElement("div");
-        d.className = "sl-group";
-        d.textContent = text;
-        parent.appendChild(d);
+    function dragTrack(elmt, onMove, onEnd) {
+        var active = false;
+        function mm(e) { if (active) { e.preventDefault(); onMove(e); } }
+        function mu() {
+            if (!active) return;
+            active = false;
+            document.removeEventListener("mousemove", mm);
+            document.removeEventListener("mouseup", mu);
+            if (onEnd) onEnd();
+        }
+        elmt.addEventListener("mousedown", function (e) {
+            e.preventDefault();
+            active = true;
+            onMove(e);
+            document.addEventListener("mousemove", mm);
+            document.addEventListener("mouseup", mu);
+        });
     }
 
-    function makeSlider(parent, label, min, max, step, get, set, fmt) {
-        var row = document.createElement("div");
-        row.className = "sl-row";
+    // Card: info on the left (title + small description), control slot on the right.
+    function makeCard(parent, title, desc) {
+        var card = document.createElement("div");
+        card.className = "sl-card";
+        var info = document.createElement("div");
+        info.className = "sl-card-info";
+        var t = document.createElement("div");
+        t.className = "sl-card-title";
+        t.textContent = title;
+        info.appendChild(t);
+        if (desc) {
+            var d = document.createElement("div");
+            d.className = "sl-card-desc";
+            d.textContent = desc;
+            info.appendChild(d);
+        }
+        var ctl = document.createElement("div");
+        ctl.className = "sl-card-ctl";
+        card.appendChild(info);
+        card.appendChild(ctl);
+        parent.appendChild(card);
+        return ctl;
+    }
+
+    function makeSliderCard(parent, title, desc, min, max, step, get, set, fmt) {
+        var ctl = makeCard(parent, title, desc);
+        var wrap = document.createElement("div");
+        wrap.className = "sl-sld-wrap";
         var track = document.createElement("div");
-        track.className = "sl-slider";
+        track.className = "sl-sld";
         var fill = document.createElement("div");
-        fill.className = "sl-fill";
+        fill.className = "sl-sld-fill";
         var handle = document.createElement("div");
-        handle.className = "sl-handle";
-        var txt = document.createElement("span");
-        txt.className = "sl-slider-text";
+        handle.className = "sl-sld-handle";
         track.appendChild(fill);
         track.appendChild(handle);
-        track.appendChild(txt);
-        row.appendChild(track);
-        parent.appendChild(row);
+        var val = document.createElement("div");
+        val.className = "sl-sld-val";
+        wrap.appendChild(track);
+        wrap.appendChild(val);
+        ctl.appendChild(wrap);
         function paint() {
             var v = get();
             var p = clamp((v - min) / (max - min), 0, 1);
             fill.style.width = (p * 100) + "%";
-            handle.style.left = "calc(" + (p * 100) + "% - 0.7vh)";
-            txt.textContent = label + ": " + (fmt ? fmt(v) : v);
+            handle.style.left = (p * 100) + "%";
+            val.textContent = fmt ? fmt(v) : v;
         }
         function fromEvent(e) {
             var r = track.getBoundingClientRect();
             if (!r.width) return;
             var p = clamp((e.clientX - r.left) / r.width, 0, 1);
-            var v = Math.round((min + p * (max - min)) / step) * step;
-            v = clamp(v, min, max);
+            var v = clamp(Math.round((min + p * (max - min)) / step) * step, min, max);
             set(v);
             paint();
         }
-        var dragging = false;
-        function mm(e) { if (dragging) { e.preventDefault(); fromEvent(e); } }
-        function mu() {
-            dragging = false;
-            document.removeEventListener("mousemove", mm);
-            document.removeEventListener("mouseup", mu);
-        }
-        track.addEventListener("mousedown", function (e) {
-            e.preventDefault();
-            dragging = true;
-            fromEvent(e);
-            document.addEventListener("mousemove", mm);
-            document.addEventListener("mouseup", mu);
-        });
+        dragTrack(track, fromEvent, function () { paint(); });
         paint();
-        return { paint: paint };
     }
 
-    function makeCycle(parent, label, options, getIndex, setIndex) {
-        var row = document.createElement("div");
-        row.className = "sl-row";
+    function makeCycleCard(parent, title, desc, options, getIndex, setIndex) {
+        var ctl = makeCard(parent, title, desc);
         var btn = document.createElement("div");
         btn.className = "sl-cycle";
         var prev = document.createElement("span");
@@ -2246,7 +2306,7 @@ var yorenov = {
         var next = document.createElement("span");
         next.className = "sl-arrow";
         next.textContent = ">";
-        function paint() { txt.textContent = label + ": " + options[getIndex()]; }
+        function paint() { txt.textContent = options[getIndex()]; }
         prev.addEventListener("click", function (e) {
             e.stopPropagation();
             setIndex((getIndex() - 1 + options.length) % options.length);
@@ -2264,9 +2324,17 @@ var yorenov = {
         btn.appendChild(prev);
         btn.appendChild(txt);
         btn.appendChild(next);
-        row.appendChild(btn);
-        parent.appendChild(row);
+        ctl.appendChild(btn);
         paint();
+    }
+
+    function makeButton(parent, text, cb) {
+        var b = document.createElement("div");
+        b.className = "sl-btn";
+        b.textContent = text;
+        b.addEventListener("click", function () { cb(); });
+        parent.appendChild(b);
+        return b;
     }
 
     function makeInput(parent, value, placeholder) {
@@ -2280,54 +2348,120 @@ var yorenov = {
         return i;
     }
 
-    function makeButton(parent, text, cb) {
-        var b = document.createElement("div");
-        b.className = "sl-btn";
-        b.textContent = text;
-        b.addEventListener("click", function () { cb(); });
-        parent.appendChild(b);
-        return b;
+    // ==================== color picker ====================
+    function makePickerCard(parent, title, desc, getColor, setColor) {
+        var ctl = makeCard(parent, title, desc);
+        var box = document.createElement("div");
+        box.className = "sl-picker";
+        var sv = document.createElement("div");
+        sv.className = "sl-picker-sv";
+        var svc = document.createElement("div");
+        svc.className = "sl-picker-sv-cursor";
+        sv.appendChild(svc);
+        var hue = document.createElement("div");
+        hue.className = "sl-picker-hue";
+        var huec = document.createElement("div");
+        huec.className = "sl-picker-hue-cursor";
+        hue.appendChild(huec);
+        var row = document.createElement("div");
+        row.className = "sl-picker-row";
+        var prev = document.createElement("div");
+        prev.className = "sl-picker-preview";
+        var inp = makeInput(row, "", "#F000");
+        inp.className = "sl-input sl-picker-input";
+        box.appendChild(sv);
+        box.appendChild(hue);
+        box.appendChild(row);
+        ctl.appendChild(box);
+
+        var c = hexHsv(getColor());
+        var applyTimer = null;
+        function push() {
+            var hex = hsvHex(c.h, c.s, c.v);
+            prev.style.background = hex;
+            if (inp.value.toUpperCase() !== hex) inp.value = hex;
+            if (applyTimer) clearTimeout(applyTimer);
+            applyTimer = setTimeout(function () { setColor(hex); }, 300);
+        }
+        function paint() {
+            prev.style.background = hsvHex(c.h, c.s, c.v);
+            if (inp.value.toUpperCase() !== hsvHex(c.h, c.s, c.v)) inp.value = hsvHex(c.h, c.s, c.v);
+            sv.style.background = "linear-gradient(to top, #000000, rgba(0,0,0,0)), linear-gradient(to right, #ffffff, rgba(255,255,255,0)), " + hsvHex(c.h, 1, 1);
+            svc.style.left = (c.s * 100) + "%";
+            svc.style.top = ((1 - c.v) * 100) + "%";
+            huec.style.left = (c.h / 360 * 100) + "%";
+        }
+        function svMove(e) {
+            var r = sv.getBoundingClientRect();
+            if (!r.width || !r.height) return;
+            c.s = clamp((e.clientX - r.left) / r.width, 0, 1);
+            c.v = 1 - clamp((e.clientY - r.top) / r.height, 0, 1);
+            paint();
+            push();
+        }
+        function hueMove(e) {
+            var r = hue.getBoundingClientRect();
+            if (!r.width) return;
+            c.h = clamp((e.clientX - r.left) / r.width, 0, 1) * 360;
+            paint();
+            push();
+        }
+        dragTrack(sv, svMove, function () { setColor(hsvHex(c.h, c.s, c.v)); });
+        dragTrack(hue, hueMove, function () { setColor(hsvHex(c.h, c.s, c.v)); });
+        function fromInput() {
+            var t = String(inp.value || "").trim();
+            if (t.charAt(0) !== "#") t = "#" + t;
+            if (!/^#[0-9a-fA-F]{6}$/.test(t)) return;
+            c = hexHsv(t);
+            paint();
+            setColor(hsvHex(c.h, c.s, c.v));
+        }
+        inp.addEventListener("keydown", function (e) {
+            if (e.key === "Enter") fromInput();
+            e.stopPropagation();
+        });
+        inp.addEventListener("click", function (e) { e.stopPropagation(); });
+        paint();
+        push();
     }
 
     // ==================== tabs ====================
     function buildHud(b) {
-        lbl(b, "ОБЩЕЕ");
-        makeSlider(b, "Масштаб", 50, 150, 5,
+        makeSliderCard(b, "Масштаб", "Весь худ целиком", 50, 150, 5,
             function () { return state.hud.scale; },
             function (v) { state.hud.scale = v; applyHud(); saveHud(); },
             function (v) { return v + "%"; });
-        lbl(b, "РАЗМЕРЫ ЭЛЕМЕНТОВ");
-        makeSlider(b, "Деньги", 50, 200, 5,
+        makeSliderCard(b, "Деньги", "Сумма и иконка", 50, 200, 5,
             function () { return state.hud.cash; },
             function (v) { state.hud.cash = v; applyHud(); saveHud(); },
             function (v) { return v + "%"; });
-        makeSlider(b, "Патроны", 50, 200, 5,
+        makeSliderCard(b, "Патроны", "Магазин и запас", 50, 200, 5,
             function () { return state.hud.ammo; },
             function (v) { state.hud.ammo = v; applyHud(); saveHud(); },
             function (v) { return v + "%"; });
-        makeSlider(b, "Оружие", 50, 200, 5,
+        makeSliderCard(b, "Оружие", "Иконка оружия", 50, 200, 5,
             function () { return state.hud.weapon; },
             function (v) { state.hud.weapon = v; applyHud(); saveHud(); },
             function (v) { return v + "%"; });
-        makeSlider(b, "Полоски", 50, 200, 5,
+        makeSliderCard(b, "Полоски", "Здоровье, броня, голод, дыхание", 50, 200, 5,
             function () { return state.hud.bars; },
             function (v) { state.hud.bars = v; applyHud(); saveHud(); },
             function (v) { return v + "%"; });
-        makeSlider(b, "Звёзды розыска", 50, 200, 5,
+        makeSliderCard(b, "Звёзды розыска", "Уровень розыска", 50, 200, 5,
             function () { return state.hud.stars; },
             function (v) { state.hud.stars = v; applyHud(); saveHud(); },
             function (v) { return v + "%"; });
-        makeSlider(b, "Грин-зона", 50, 250, 5,
+        makeSliderCard(b, "Грин-зона", "Иконка и текст", 50, 250, 5,
             function () { return state.hud.greenzone; },
             function (v) { state.hud.greenzone = v; applyHud(); saveHud(); },
             function (v) { return v + "%"; });
-        makeSlider(b, "Заморозка", 50, 250, 5,
+        makeSliderCard(b, "Заморозка", "Полоса заморозки", 50, 250, 5,
             function () { return state.hud.freeze; },
             function (v) { state.hud.freeze = v; applyHud(); saveHud(); },
             function (v) { return v + "%"; });
         var row = document.createElement("div");
         row.className = "sl-btnrow";
-        makeButton(row, "Сброс", function () {
+        makeButton(row, "Сбросить", function () {
             state.hud = clone(HUD_DEFAULT);
             applyHud();
             saveHud();
@@ -2335,37 +2469,17 @@ var yorenov = {
             switchTab("hud");
         });
         b.appendChild(row);
-        lbl(b, "СОХРАНЯЕТСЯ АВТОМАТИЧЕСКИ");
     }
 
     function buildRadar(b) {
-        lbl(b, "ТИП");
-        makeCycle(b, "Форма", RADAR_TYPES, radarIndex, setRadarType);
-        lbl(b, "ЦВЕТ");
-        var cur = makeInput(b, "", "#F000");
-        try { cur.value = yorenov.yorenovRadar.data.color || "#F000"; } catch (e) {}
-        var sw = document.createElement("div");
-        sw.className = "sl-swatches";
-        COLOR_PRESETS.forEach(function (c) {
-            var s = document.createElement("div");
-            s.className = "sl-swatch";
-            s.style.background = c;
-            s.addEventListener("click", function () {
-                cur.value = c;
-                setRadarColor(c);
-            });
-            sw.appendChild(s);
-        });
-        b.appendChild(sw);
-        var row = document.createElement("div");
-        row.className = "sl-btnrow";
-        makeButton(row, "Применить", function () {
-            var c = String(cur.value || "").trim();
-            if (!c) return;
-            if (c.charAt(0) !== "#") c = "#" + c;
-            setRadarColor(c);
-        });
-        b.appendChild(row);
+        makeCycleCard(b, "Форма", "Тип радара", RADAR_TYPES, radarIndex, setRadarType);
+        makePickerCard(b, "Цвет", "Цвет рамки радара",
+            function () {
+                var c = "#F000";
+                try { c = yorenov.yorenovRadar.data.color || c; } catch (e) {}
+                return c;
+            },
+            function (hex) { setRadarColor(hex); });
     }
 
     function buildLogo(b) {
@@ -2373,28 +2487,27 @@ var yorenov = {
             state.logoW = yorenov.logoData.width || 24;
             state.logoH = yorenov.logoData.height || 4;
         } catch (e) {}
-        lbl(b, "РАЗМЕР");
-        makeSlider(b, "Ширина", 8, 60, 1,
+        makeSliderCard(b, "Ширина", "Ширина логотипа", 8, 60, 1,
             function () { return state.logoW; },
             function (v) { state.logoW = v; pushLogo(); },
             function (v) { return v + "vh"; });
-        makeSlider(b, "Высота", 2, 16, 1,
+        makeSliderCard(b, "Высота", "Высота логотипа", 2, 16, 1,
             function () { return state.logoH; },
             function (v) { state.logoH = v; pushLogo(); },
             function (v) { return v + "vh"; });
-        lbl(b, "СОХРАНЯЕТСЯ АВТОМАТИЧЕСКИ");
     }
 
     function buildCapture(b) {
-        lbl(b, "СТИЛЬ ТАБЛО");
-        makeCycle(b, "Стиль", CAPTURE_TYPES, captureIndex, setCapture);
+        makeCycleCard(b, "Стиль", "Вид табло захвата", CAPTURE_TYPES, captureIndex, setCapture);
     }
 
     function buildDiscord(b) {
-        lbl(b, "DISCORD RICH PRESENCE");
-        var a = makeInput(b, "", "App ID");
-        var img = makeInput(b, "", "Image URL");
-        var txt = makeInput(b, "", "Large text");
+        var c1 = makeCard(b, "App ID", "ID приложения Discord");
+        var a = makeInput(c1, "", "App ID");
+        var c2 = makeCard(b, "Картинка", "URL большой картинки");
+        var img = makeInput(c2, "", "Image URL");
+        var c3 = makeCard(b, "Текст", "Подпись картинки");
+        var txt = makeInput(c3, "", "Large text");
         try {
             yorenov.socket.loadConfig("Scriptloader-discord.cfg", function (data) {
                 try {
@@ -2411,13 +2524,16 @@ var yorenov = {
             saveDiscord(String(a.value || "").trim(), String(img.value || "").trim(), String(txt.value || "").trim());
         });
         b.appendChild(row);
-        lbl(b, "ПРИМЕНИТСЯ ПОСЛЕ ПЕРЕЗАХОДА");
+        var hintn = document.createElement("div");
+        hintn.className = "sl-hint";
+        hintn.textContent = "Применится после перезахода";
+        b.appendChild(hintn);
     }
 
     function switchTab(id) {
         var tabs = el.tabs.children;
         for (var i = 0; i < tabs.length; i++) {
-            tabs[i].className = "sl-tab" + (tabs[i].getAttribute("data-tab") === id ? " sl-active" : "");
+            tabs[i].className = "sl-navtab" + (tabs[i].getAttribute("data-tab") === id ? " sl-active" : "");
         }
         var b = el.body;
         while (b.firstChild) b.removeChild(b.firstChild);
@@ -2431,42 +2547,66 @@ var yorenov = {
     // ==================== dom ====================
     function injectCss() {
         var css = "";
-        css += "#sl-menu{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.62);font-family:Arial,Helvetica,sans-serif;pointer-events:auto}";
+        css += "@font-face{font-family:'GothamPro Light';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_light.ttf') format('truetype');font-weight:300;font-style:normal}";
+        css += "@font-face{font-family:'GothamPro Light Italic';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_lightitalic.ttf') format('truetype');font-weight:300;font-style:italic}";
+        css += "@font-face{font-family:'GothamPro Regular';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro.ttf') format('truetype');font-weight:400;font-style:normal}";
+        css += "@font-face{font-family:'GothamPro Italic';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_italic.ttf') format('truetype');font-weight:400;font-style:italic}";
+        css += "@font-face{font-family:'GothamPro Medium';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_medium.ttf') format('truetype');font-weight:500;font-style:normal}";
+        css += "@font-face{font-family:'GothamPro Medium Italic';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_mediumitalic.ttf') format('truetype');font-weight:500;font-style:italic}";
+        css += "@font-face{font-family:'GothamPro Bold';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_bold.ttf') format('truetype');font-weight:700;font-style:normal}";
+        css += "@font-face{font-family:'GothamPro Bold Italic';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_bolditalic.ttf') format('truetype');font-weight:700;font-style:italic}";
+        css += "@font-face{font-family:'GothamPro Black';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_black.ttf') format('truetype');font-weight:900;font-style:normal}";
+        css += "@font-face{font-family:'GothamPro Black Italic';src:url('https://raw.githubusercontent.com/Fonts-Limit/Fonts/refs/heads/main/gothampro_blackitalic.ttf') format('truetype');font-weight:900;font-style:italic}";
+        css += "#sl-menu{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;display:none;align-items:center;justify-content:center;font-family:'GothamPro Regular',Arial,sans-serif;pointer-events:none}";
         css += "#sl-menu.sl-open{display:flex}";
         css += "#sl-menu *{box-sizing:border-box;user-select:none}";
-        css += "#sl-menu-panel{width:92vh;height:66vh;background:#131313;border:2px solid #3c3c3c;display:flex;flex-direction:column}";
-        css += "#sl-menu-head{display:flex;align-items:center;justify-content:space-between;padding:1.6vh 2vh;border-bottom:2px solid #2a2a2a}";
-        css += "#sl-menu-title{color:#fff;font-size:2.8vh;font-weight:700;letter-spacing:.06em}";
-        css += "#sl-menu-hint{color:#8a8a8a;font-size:1.5vh}";
-        css += "#sl-menu-tabs{display:flex;gap:.6vh;padding:1.2vh 2vh;border-bottom:2px solid #2a2a2a}";
-        css += ".sl-tab{padding:.9vh 1.8vh;background:#1e1e1e;border:1px solid #4a4a4a;color:#cfcfcf;font-size:1.7vh;cursor:pointer}";
-        css += ".sl-tab:hover{background:#2c2c2c;color:#fff}";
-        css += ".sl-tab.sl-active{background:#e8e8e8;border-color:#e8e8e8;color:#111;font-weight:700}";
-        css += "#sl-menu-body{flex:1;overflow-y:auto;padding:1.6vh 2vh}";
-        css += "#sl-menu-body::-webkit-scrollbar{width:.8vh}";
-        css += "#sl-menu-body::-webkit-scrollbar-track{background:#1a1a1a}";
-        css += "#sl-menu-body::-webkit-scrollbar-thumb{background:#4a4a4a}";
-        css += ".sl-group{color:#9a9a9a;font-size:1.4vh;letter-spacing:.12em;margin:1.4vh 0 .8vh}";
-        css += ".sl-row{position:relative;height:4.4vh;margin-bottom:.8vh}";
-        css += ".sl-slider{position:relative;width:100%;height:4.4vh;background:#242424;border:1px solid #4a4a4a;cursor:pointer;overflow:visible}";
-        css += ".sl-slider:hover{border-color:#8a8a8a}";
-        css += ".sl-fill{position:absolute;left:0;top:0;bottom:0;background:#dcdcdc;width:0}";
-        css += ".sl-handle{position:absolute;top:-1px;width:1.4vh;height:calc(4.4vh + 2px);background:#fff;border:1px solid #666;margin-left:-0.7vh}";
-        css += ".sl-slider-text{position:absolute;left:0;right:0;top:0;height:4.4vh;display:flex;align-items:center;justify-content:center;color:#fff;font-size:1.7vh;text-shadow:0 1px 2px #000,0 0 4px #000;pointer-events:none;white-space:nowrap;z-index:1}";
-        css += ".sl-cycle{display:flex;align-items:center;justify-content:center;width:100%;height:4.4vh;background:#242424;border:1px solid #4a4a4a;color:#fff;font-size:1.7vh;cursor:pointer}";
-        css += ".sl-cycle:hover{background:#2f2f2f;border-color:#8a8a8a}";
-        css += ".sl-arrow{padding:0 1.6vh;color:#bbb;font-size:2vh}";
+        css += "#sl-menu-panel{pointer-events:auto;width:106vh;height:66vh;background:rgba(10,10,10,.92);border:1px solid #333;border-radius:1.2vh;display:flex;flex-direction:row;overflow:hidden;box-shadow:0 1.4vh 5vh rgba(0,0,0,.55)}";
+        css += "#sl-menu-side{width:24vh;display:flex;flex-direction:column;border-right:1px solid #2a2a2a;background:rgba(255,255,255,.02)}";
+        css += "#sl-brand{padding:2.2vh 2vh 1.6vh}";
+        css += "#sl-brand-name{font-family:'GothamPro Black',Arial,sans-serif;font-size:2.2vh;font-weight:900;color:#fff;letter-spacing:.04em;line-height:1.1}";
+        css += "#sl-brand-sub{font-family:'GothamPro Light',Arial,sans-serif;font-size:1.4vh;color:#8a8a8a;margin-top:.3vh}";
+        css += "#sl-menu-tabs{flex:1;display:flex;flex-direction:column;gap:.4vh;padding:1.2vh 1.2vh}";
+        css += ".sl-navtab{position:relative;display:flex;align-items:center;height:4.2vh;padding:0 1.4vh;border-radius:.7vh;background:transparent;color:#cfcfcf;font-size:1.8vh;cursor:pointer}";
+        css += ".sl-navtab::before{content:'';width:.9vh;height:.9vh;margin-right:1.2vh;border:1px solid #8a8a8a;border-radius:.2vh;background:transparent}";
+        css += ".sl-navtab:hover{background:rgba(255,255,255,.06);color:#fff}";
+        css += ".sl-navtab.sl-active{background:#eaeaea;color:#111;font-family:'GothamPro Bold',Arial,sans-serif;font-weight:700}";
+        css += ".sl-navtab.sl-active::before{background:#111;border-color:#111}";
+        css += "#sl-side-foot{padding:1.4vh 2vh;border-top:1px solid #2a2a2a;color:#6a6a6a;font-size:1.4vh}";
+        css += "#sl-menu-main{flex:1;display:flex;flex-direction:column;min-width:0}";
+        css += "#sl-menu-body{flex:1;overflow-y:auto;padding:1.8vh 2vh}";
+        css += "#sl-menu-body::-webkit-scrollbar{width:.7vh}";
+        css += "#sl-menu-body::-webkit-scrollbar-track{background:transparent}";
+        css += "#sl-menu-body::-webkit-scrollbar-thumb{background:#3a3a3a;border-radius:.4vh}";
+        css += ".sl-card{display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);border-radius:.9vh;padding:1.1vh 1.6vh;margin-bottom:.9vh}";
+        css += ".sl-card:hover{background:rgba(255,255,255,.07)}";
+        css += ".sl-card-info{min-width:0}";
+        css += ".sl-card-title{font-family:'GothamPro Medium',Arial,sans-serif;font-size:1.8vh;color:#fff;white-space:nowrap}";
+        css += ".sl-card-desc{font-family:'GothamPro Light',Arial,sans-serif;font-size:1.35vh;color:#9a9a9a;margin-top:.25vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}";
+        css += ".sl-card-ctl{flex-shrink:0;margin-left:1.6vh}";
+        css += ".sl-sld-wrap{display:flex;align-items:center;gap:1.2vh}";
+        css += ".sl-sld{position:relative;width:26vh;height:1.1vh;background:#2a2a2a;border:1px solid #444;border-radius:.6vh;cursor:pointer}";
+        css += ".sl-sld-fill{position:absolute;left:0;top:0;bottom:0;background:#e6e6e6;border-radius:.6vh;width:0}";
+        css += ".sl-sld-handle{position:absolute;top:-0.6vh;width:1.2vh;height:calc(1.1vh + 1.2vh);background:#fff;border-radius:.3vh;margin-left:-0.6vh;border:1px solid #777}";
+        css += ".sl-sld-val{font-family:'GothamPro Medium',Arial,sans-serif;font-size:1.6vh;color:#fff;width:6.5vh;text-align:right;white-space:nowrap}";
+        css += ".sl-cycle{display:flex;align-items:center;justify-content:center;width:32vh;height:3.6vh;background:#1e1e1e;border:1px solid #444;border-radius:.7vh;color:#fff;font-size:1.6vh;cursor:pointer}";
+        css += ".sl-cycle:hover{background:#2a2a2a;border-color:#8a8a8a}";
+        css += ".sl-arrow{padding:0 1.4vh;color:#9a9a9a;font-size:1.9vh}";
         css += ".sl-arrow:hover{color:#fff}";
-        css += ".sl-cycle-text{padding:0 1vh}";
-        css += ".sl-btnrow{display:flex;gap:.8vh;margin-top:1vh}";
-        css += ".sl-btn{flex:1;height:4.4vh;background:#1e1e1e;border:1px solid #4a4a4a;color:#ddd;display:flex;align-items:center;justify-content:center;font-size:1.7vh;cursor:pointer}";
-        css += ".sl-btn:hover{background:#e8e8e8;color:#111;border-color:#e8e8e8}";
-        css += ".sl-input{width:100%;height:4vh;background:#242424;border:1px solid #4a4a4a;color:#fff;font-size:1.7vh;padding:0 1vh;outline:none;margin-bottom:.8vh;user-select:text}";
+        css += ".sl-cycle-text{padding:0 1vh;white-space:nowrap}";
+        css += ".sl-btnrow{display:flex;gap:.9vh;margin-top:1vh}";
+        css += ".sl-btn{flex:1;height:4vh;background:#1e1e1e;border:1px solid #444;border-radius:.7vh;color:#ddd;display:flex;align-items:center;justify-content:center;font-size:1.6vh;cursor:pointer;font-family:'GothamPro Medium',Arial,sans-serif}";
+        css += ".sl-btn:hover{background:#eaeaea;color:#111;border-color:#eaeaea}";
+        css += ".sl-input{height:3.6vh;background:#1e1e1e;border:1px solid #444;border-radius:.7vh;color:#fff;font-family:'GothamPro Regular',Arial,sans-serif;font-size:1.6vh;padding:0 1vh;outline:none;user-select:text;width:100%}";
         css += ".sl-input:focus{border-color:#dcdcdc}";
-        css += ".sl-swatches{display:flex;gap:.8vh;flex-wrap:wrap;margin-bottom:.8vh}";
-        css += ".sl-swatch{width:3.2vh;height:3.2vh;border:1px solid #5a5a5a;cursor:pointer}";
-        css += ".sl-swatch:hover{border-color:#fff}";
-        css += "#sl-menu-foot{display:flex;gap:.8vh;padding:1.4vh 2vh;border-top:2px solid #2a2a2a}";
+        css += ".sl-hint{color:#7a7a7a;font-size:1.35vh;margin-top:1vh;font-family:'GothamPro Light',Arial,sans-serif}";
+        css += ".sl-picker{width:36vh}";
+        css += ".sl-picker-sv{position:relative;width:100%;height:13vh;border-radius:.7vh;border:1px solid #444;cursor:pointer;margin-bottom:.9vh}";
+        css += ".sl-picker-sv-cursor{position:absolute;width:1.5vh;height:1.5vh;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.6);margin-left:-0.75vh;margin-top:-0.75vh;pointer-events:none}";
+        css += ".sl-picker-hue{position:relative;width:100%;height:1.4vh;border-radius:.7vh;border:1px solid #444;cursor:pointer;margin-bottom:.9vh;background:linear-gradient(to right,#f00 0%,#ff0 17%,#0f0 33%,#0ff 50%,#00f 67%,#f0f 83%,#f00 100%)}";
+        css += ".sl-picker-hue-cursor{position:absolute;top:-0.4vh;width:1vh;height:calc(1.4vh + 0.8vh);background:#fff;border:1px solid #777;border-radius:.3vh;margin-left:-0.5vh;pointer-events:none}";
+        css += ".sl-picker-row{display:flex;align-items:center;gap:.9vh}";
+        css += ".sl-picker-preview{width:3.6vh;height:3.6vh;border-radius:.7vh;border:1px solid #555;flex-shrink:0}";
+        css += ".sl-picker-input{flex:1}";
         var st = document.createElement("style");
         st.id = "sl-menu-css";
         st.textContent = css;
@@ -2478,39 +2618,42 @@ var yorenov = {
         root.id = "sl-menu";
         var panel = document.createElement("div");
         panel.id = "sl-menu-panel";
-        var head = document.createElement("div");
-        head.id = "sl-menu-head";
-        var title = document.createElement("div");
-        title.id = "sl-menu-title";
-        title.textContent = "ScriptLoader";
-        var hint = document.createElement("div");
-        hint.id = "sl-menu-hint";
-        hint.textContent = "RShift";
-        head.appendChild(title);
-        head.appendChild(hint);
+        var side = document.createElement("div");
+        side.id = "sl-menu-side";
+        var brand = document.createElement("div");
+        brand.id = "sl-brand";
+        var bname = document.createElement("div");
+        bname.id = "sl-brand-name";
+        bname.textContent = "ScriptLoader";
+        var bsub = document.createElement("div");
+        bsub.id = "sl-brand-sub";
+        bsub.textContent = "settings";
+        brand.appendChild(bname);
+        brand.appendChild(bsub);
         var tabs = document.createElement("div");
         tabs.id = "sl-menu-tabs";
         TABS.forEach(function (t) {
             var b = document.createElement("div");
-            b.className = "sl-tab";
+            b.className = "sl-navtab";
             b.textContent = t.name;
             b.setAttribute("data-tab", t.id);
             b.addEventListener("click", function () { switchTab(t.id); });
             tabs.appendChild(b);
         });
+        var foot = document.createElement("div");
+        foot.id = "sl-side-foot";
+        foot.textContent = "RShift - закрыть";
+        var main = document.createElement("div");
+        main.id = "sl-menu-main";
         var body = document.createElement("div");
         body.id = "sl-menu-body";
-        var foot = document.createElement("div");
-        foot.id = "sl-menu-foot";
-        makeButton(foot, "Готово", function () { closeMenu(); });
-        panel.appendChild(head);
-        panel.appendChild(tabs);
-        panel.appendChild(body);
-        panel.appendChild(foot);
+        side.appendChild(brand);
+        side.appendChild(tabs);
+        side.appendChild(foot);
+        main.appendChild(body);
+        panel.appendChild(side);
+        panel.appendChild(main);
         root.appendChild(panel);
-        root.addEventListener("mousedown", function (e) {
-            if (e.target === root) closeMenu();
-        });
         document.body.appendChild(root);
         el.root = root;
         el.tabs = tabs;

@@ -2064,6 +2064,10 @@ var yorenov = {
         posWeaponX: 0, posWeaponY: 0,
         posAmmoX: 0, posAmmoY: 0,
         posBarsX: 0, posBarsY: 0,
+        posBarHealthX: 0, posBarHealthY: 0,
+        posBarArmourX: 0, posBarArmourY: 0,
+        posBarHungerX: 0, posBarHungerY: 0,
+        posBarBreathX: 0, posBarBreathY: 0,
         posStarsX: 0, posStarsY: 0,
         posLogoX: 0, posLogoY: 0,
         posGreenX: 0, posGreenY: 0,
@@ -2211,6 +2215,10 @@ var yorenov = {
         s += A + ".OLD-RADMIR-hud__weapon{position:absolute;left:0;top:0;right:0;bottom:0;" + tr(h.posWeaponX, h.posWeaponY) + "}";
         s += A + ".OLD-RADMIR-weapon__ammo{" + tr(h.posAmmoX, h.posAmmoY) + "}";
         s += A + ".OLD-RADMIR-hud__params{" + tr(h.posBarsX, h.posBarsY) + "}";
+        s += A + ".OLD-RADMIR-param__health{" + tr(h.posBarHealthX, h.posBarHealthY) + "}";
+        s += A + ".OLD-RADMIR-param__armour{" + tr(h.posBarArmourX, h.posBarArmourY) + "}";
+        s += A + ".OLD-RADMIR-param__hunger{" + tr(h.posBarHungerX, h.posBarHungerY) + "}";
+        s += A + ".OLD-RADMIR-param__breath{" + tr(h.posBarBreathX, h.posBarBreathY) + "}";
         s += A + ".OLD-RADMIR-hud__wanted{" + tr(h.posStarsX, h.posStarsY) + "}";
         s += A + ".OLD-RADMIR-logo{" + tr(h.posLogoX, h.posLogoY) + "}";
         s += B + ".OLD-RADMIR-green-zone__main{" + tr(h.posGreenX, h.posGreenY) + "}";
@@ -2464,6 +2472,80 @@ var yorenov = {
         d.className = "sl-group";
         d.textContent = text;
         parent.appendChild(d);
+    }
+
+    // После построения вкладки: группы (заголовки .sl-group) становятся
+    // сворачиваемыми секциями, поиск фильтрует карточки по тексту.
+    function organizeGroups(root) {
+        var items = [];
+        while (root.firstChild) items.push(root.removeChild(root.firstChild));
+        var lead = [];
+        var secs = [];
+        var cur = null;
+        for (var i = 0; i < items.length; i++) {
+            var it = items[i];
+            var cls = it.nodeType === 1 ? String(it.className || "") : "";
+            if (cls.indexOf("sl-group") >= 0) {
+                cur = document.createElement("div");
+                cur.className = "sl-sec";
+                var bodyEl = document.createElement("div");
+                bodyEl.className = "sl-sec-body";
+                cur.appendChild(it);
+                cur.appendChild(bodyEl);
+                secs.push(cur);
+            } else if (cur) {
+                cur.lastChild.appendChild(it);
+            } else {
+                lead.push(it);
+            }
+        }
+        for (var l = 0; l < lead.length; l++) root.appendChild(lead[l]);
+        for (var s = 0; s < secs.length; s++) root.appendChild(secs[s]);
+        var heads = [];
+        var all = root.children;
+        for (var k = 0; k < all.length; k++) {
+            if (String(all[k].className || "").indexOf("sl-sec") >= 0) {
+                var head = all[k].firstChild;
+                if (head) heads.push(head);
+            }
+        }
+        for (var h = 0; h < heads.length; h++) {
+            (function (head) {
+                head.addEventListener("click", function () {
+                    var sec = head.parentNode;
+                    if (!sec) return;
+                    if (String(sec.className).indexOf("sl-collapsed") >= 0) sec.className = "sl-sec";
+                    else sec.className = "sl-sec sl-collapsed";
+                });
+            })(heads[h]);
+        }
+    }
+
+    function applySearch(root, q) {
+        q = String(q || "").trim().toLowerCase();
+        var cards = root.querySelectorAll(".sl-card");
+        var secs = root.querySelectorAll(".sl-sec");
+        var i;
+        if (!q) {
+            for (i = 0; i < cards.length; i++) cards[i].style.display = "";
+            for (i = 0; i < secs.length; i++) secs[i].style.display = "";
+            return;
+        }
+        for (i = 0; i < secs.length; i++) secs[i].style.display = "none";
+        for (i = 0; i < cards.length; i++) {
+            var hit = String(cards[i].textContent || "").toLowerCase().indexOf(q) >= 0;
+            cards[i].style.display = hit ? "" : "none";
+            if (hit) {
+                var p = cards[i].parentNode;
+                while (p && p !== root) {
+                    if (String(p.className || "").indexOf("sl-sec") >= 0) {
+                        p.style.display = "";
+                        break;
+                    }
+                    p = p.parentNode;
+                }
+            }
+        }
     }
 
     function dragTrack(elmt, onMove, onEnd) {
@@ -2731,7 +2813,7 @@ var yorenov = {
             function () { return state.hud.weapon; },
             function (v) { state.hud.weapon = v; hudChanged(); },
             function (v) { return v + "%"; });
-        makeSliderCard(b, "Полоски", "Здоровье, броня, голод, дыхание", 50, 200, 5,
+        makeSliderCard(b, "Полоски", "Весь блок полосок", 50, 200, 5,
             function () { return state.hud.bars; },
             function (v) { state.hud.bars = v; hudChanged(); },
             function (v) { return v + "%"; });
@@ -2850,7 +2932,7 @@ var yorenov = {
             function (hex) { state.hud.colorBreath = hex; hudChanged(); },
             true);
 
-        lbl(b, "ПОЗИЦИИ");
+        lbl(b, "ПОЗИЦИИ БЛОКОВ");
         makePosCard(b, "Деньги",
             function () { return state.hud.posCashX; },
             function () { return state.hud.posCashY; },
@@ -2866,11 +2948,31 @@ var yorenov = {
             function () { return state.hud.posWeaponY; },
             function (v) { state.hud.posWeaponX = v; hudChanged(); },
             function (v) { state.hud.posWeaponY = v; hudChanged(); });
-        makePosCard(b, "Полоски",
+        makePosCard(b, "Полоски (весь блок)",
             function () { return state.hud.posBarsX; },
             function () { return state.hud.posBarsY; },
             function (v) { state.hud.posBarsX = v; hudChanged(); },
             function (v) { state.hud.posBarsY = v; hudChanged(); });
+        makePosCard(b, "Полоска HP",
+            function () { return state.hud.posBarHealthX; },
+            function () { return state.hud.posBarHealthY; },
+            function (v) { state.hud.posBarHealthX = v; hudChanged(); },
+            function (v) { state.hud.posBarHealthY = v; hudChanged(); });
+        makePosCard(b, "Полоска брони",
+            function () { return state.hud.posBarArmourX; },
+            function () { return state.hud.posBarArmourY; },
+            function (v) { state.hud.posBarArmourX = v; hudChanged(); },
+            function (v) { state.hud.posBarArmourY = v; hudChanged(); });
+        makePosCard(b, "Полоска голода",
+            function () { return state.hud.posBarHungerX; },
+            function () { return state.hud.posBarHungerY; },
+            function (v) { state.hud.posBarHungerX = v; hudChanged(); },
+            function (v) { state.hud.posBarHungerY = v; hudChanged(); });
+        makePosCard(b, "Полоска дыхания",
+            function () { return state.hud.posBarBreathX; },
+            function () { return state.hud.posBarBreathY; },
+            function (v) { state.hud.posBarBreathX = v; hudChanged(); },
+            function (v) { state.hud.posBarBreathY = v; hudChanged(); });
         makePosCard(b, "Звёзды",
             function () { return state.hud.posStarsX; },
             function () { return state.hud.posStarsY; },
@@ -3040,12 +3142,21 @@ var yorenov = {
         }
         var b = el.body;
         while (b.firstChild) b.removeChild(b.firstChild);
+        var search = document.createElement("input");
+        search.className = "sl-search";
+        search.type = "text";
+        search.spellcheck = false;
+        search.setAttribute("placeholder", "Поиск...");
+        search.addEventListener("input", function () { applySearch(b, search.value); });
+        search.addEventListener("keydown", function (e) { e.stopPropagation(); });
+        b.appendChild(search);
         if (id === "hud") buildHud(b);
         else if (id === "clock") buildClock(b);
         else if (id === "radar") buildRadar(b);
         else if (id === "logo") buildLogo(b);
         else if (id === "capture") buildCapture(b);
         else if (id === "discord") buildDiscord(b);
+        organizeGroups(b);
     }
 
     // ==================== dom ====================
@@ -3073,7 +3184,12 @@ var yorenov = {
         css += "#sl-menu-body::-webkit-scrollbar{width:.55vh}";
         css += "#sl-menu-body::-webkit-scrollbar-track{background:transparent}";
         css += "#sl-menu-body::-webkit-scrollbar-thumb{background:#3a3a3a;border-radius:.3vh}";
-        css += ".sl-group{color:#8a8a8a;font-size:.95vh;letter-spacing:.12em;margin:.8vh 0 .5vh;font-family:'GothamPro Medium',Arial,sans-serif}";
+        css += ".sl-group{color:#8a8a8a;font-size:.95vh;letter-spacing:.12em;margin:.8vh 0 .5vh;font-family:'GothamPro Medium',Arial,sans-serif;cursor:none;position:relative}";
+        css += ".sl-group:after{content:'-';color:#6a6a6a;position:absolute;right:.2vh;top:0}";
+        css += ".sl-sec.sl-collapsed .sl-sec-body{display:none}";
+        css += ".sl-sec.sl-collapsed .sl-group:after{content:'+'}";
+        css += ".sl-search{height:2.5vh;background:#1e1e1e;border:1px solid #444;border-radius:.5vh;color:#fff;font-family:'GothamPro Regular',Arial,sans-serif;font-size:1.15vh;padding:0 .8vh;outline:none;width:100%;margin-bottom:.7vh;user-select:text}";
+        css += ".sl-search:focus{border-color:#dcdcdc}";
         css += ".sl-card{display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);border-radius:.6vh;padding:.55vh .9vh;margin-bottom:.55vh}";
         css += ".sl-card:hover{background:rgba(255,255,255,.07)}";
         css += ".sl-card-info{min-width:0}";

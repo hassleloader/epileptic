@@ -190,41 +190,11 @@ body #app .hud-radmir-greenzone,#app .hud-circle-green,#app .hud-round-green{dis
 
 /* ==== Freeze bar (original geometry) ==== */
 .OLD-RADMIR-hud-Container .OLD-RADMIR-param__freeze{background:hsl(190deg 63% 66% / 40%)!important;width:26.1111vh!important;height:0.65vh!important;border-radius:1vh!important;outline:hsl(0deg 0% 0% / 20%) 0.2vh solid;outline-offset:0.1vh;border:0!important;overflow:hidden}
-
-/* ==== NEW STYLES (from user) ==== */
-#app .window .window__buttons .controls-button__container_disabled{pointer-events:none}
-#app .jsl-select{width:36.48vh}
-#app .jsl-select__value{overflow:visible}
-#app .vignette,#app .window .modal__pattern-wrapper{display:none}
-:root{--bg:#000;--bg-20:#00000033;--bg-40:#00000066;--bg-50:#00000080;--bg-60:#00000099;--bg-80:#000000cc;--color:#fff;--color-10:#ffffff1a;--color-30:#ffffff4d;--font-famaly-all:GothamPro,"Open Sans"}
 #app .radmir-chat-input__input input{color:#fff!important}
 #app .radmir-chat-input__input-lang{padding:0 .463vh .3704vh;color:#fff!important;border-left:.18vh solid #cdcdcd}
 #app .radmir-chat:before{width:70vw!important;background:linear-gradient(148deg,#141414d1 10%,#14141400 50%)!important}
 #app .radmir-chat-input__input{border-radius:.8333vh;background-color:#000;border:.18vh solid #cdcdcd;padding:0 .93vh!important}
 #app .radmir-chat_inactive{opacity:1!important}
-#app .window .modal-container-wrapper{background:0 0;background:linear-gradient(212.45deg,#0e1434e6 -24.84%,#7d1b1de6 130.15%);border-radius:1.85vh;border:none;padding:2.22vh;box-shadow:none;transform:scale(.8)}
-#app .window .modal-container{border:none;padding:0;border-radius:0}
-#app .window .modal__title{font-weight:600;font-size:2.22vh;line-height:3.33vh;font-style:normal;color:var(--color);text-transform:none;font-family:'GothamPro Medium',sans-serif}
-#app .window .window__subtitle{margin:0 2.96vh}
-#app .window .scrollable-container__container{mask-image:none!important}
-#app .window .window__content-container{min-width:45vh}
-#app .window .window-table__item{background:#35121fcc;border:0!important;border-radius:.46vh;margin-top:.93vh;height:5vh;color:var(--color);box-shadow:none}
-#app .window .window-table__item:hover{background:#4c1a2dcc}
-#app .window .window-table__item.selected{background:#ffb200!important;color:#351321!important}
-#app .window .window-table__col{justify-content:center;padding:0 .96vh}
-#app .window .window-table__item.selected p{color:#351321!important}
-#app .window .window__buttons{display:flex;align-items:center;justify-content:center;transform:scale(1.2)}
-#app .window .window__buttons .controls-button__container{position:relative}
-#app .window .window__buttons .controls-button{position:absolute;width:100%}
-#app .login-head-icon,#app .registration-personalization-switcher__text,#app .window .window__buttons .controls-button-shadow{display:none}
-#app .window .window__buttons .controls-button--text,#app .window .window__buttons .controls-button-background,#app .window .window__buttons .controls-button-icon{opacity:0!important}
-#app .window .window__buttons .controls-button__container:hover .controls-button__container-text{opacity:1;box-shadow:none}
-#app .window .window__buttons .controls-button__container_disabled .controls-button__container-text{opacity:.25}
-#app .window .input-field{background:#471a2bcc;box-shadow:1.39vh 1.39vh 1.85vh #0003;border-radius:.93vh;border:none}
-#app .window .input-field_hoverable:hover{background-color:#471a2b93}
-#app .window .input-field_focused,#app .window .input-field_hoverable:hover.input-field_focused{background:#61233b}
-#app .window .input-field input,#app .window .input-field__placeholder{font-weight:500;font-family:'GothamPro Medium',sans-serif}
-#app .window .input-field_focused .input-field__placeholder,#app .window .input-field_focused input,#app .window .input-field_hoverable:hover.input-field_focuse .input-field__placeholder,#app .window .input-field_hoverable:hover.input-field_focuse input{color:#fff}
 #app .authorization{background:0 0}
 #app .authorization__gradient{background:linear-gradient(69.28deg,#1414148f 26.1%,#14141400 94.95%)}
 #app .login-auth:before,#app .login-code:before,#app .registration:before{content:"";background-image:url();background-size:cover;width:100vw;height:100vh;position:absolute;top:0;left:0;z-index:-1}
